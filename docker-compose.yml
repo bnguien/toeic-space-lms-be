@@ -510,6 +510,10 @@ services:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT}
       ASPNETCORE_HTTP_PORTS: 8080
       ConnectionStrings__ClassroomDatabase: Server=classroom-db;Port=3306;Database=${CLASSROOM_DB_NAME};User=${CLASSROOM_DB_USER};Password=${CLASSROOM_DB_PASSWORD};
+      CloudflareR2__Endpoint: ${R2_ENDPOINT}
+      CloudflareR2__AccessKey: ${R2_ACCESS_KEY}
+      CloudflareR2__SecretKey: ${R2_SECRET_KEY}
+      CloudflareR2__BucketName: ${R2_BUCKET_NAME}
       RabbitMQ__Host: messagebroker
       RabbitMQ__Username: ${RABBITMQ_USER}
       RabbitMQ__Password: ${RABBITMQ_PASSWORD}

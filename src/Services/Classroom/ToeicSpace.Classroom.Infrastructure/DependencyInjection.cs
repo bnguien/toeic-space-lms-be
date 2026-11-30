@@ -16,6 +16,7 @@ using ToeicSpace.Classroom.Infrastructure.Services.Scheduling;
 using ToeicSpace.Classroom.Infrastructure.Persistence.Seeding;
 using ToeicSpace.Classroom.Application.Features.GoogleMeet;
 using ToeicSpace.Classroom.Infrastructure.Services.GoogleMeet;
+using ToeicSpace.BuildingBlocks.Storage.Extensions;
 using ToeicSpace.Classroom.Infrastructure.Services.StudentWorkspace;
 using Hangfire;
 using Hangfire.MySql;
@@ -29,6 +30,7 @@ public static class DependencyInjection
         var connection = config.GetConnectionString("ClassroomDatabase")
             ?? throw new InvalidOperationException("ClassroomDatabase connection string is required.");
         services.AddDbContext<ClassroomDbContext>(o => o.UseMySql(connection, new MySqlServerVersion(new Version(8, 4, 0))));
+        services.AddCloudflareR2Storage(config);
         services.AddScoped<IClassRepository, ClassRepository>();
         services.AddScoped<IFacilityRepository, FacilityRepository>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();

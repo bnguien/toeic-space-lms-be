@@ -64,6 +64,8 @@ environment:
 
 Ví dụ:
 
+`classroom-api` uses the shared R2 storage service for classroom learning materials and needs the same four `CloudflareR2__*` environment variables shown above.
+
 ```yaml
 identity-api:
   environment:
