@@ -24,6 +24,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Services\Assessment\ToeicSpace.Assessment.API\ToeicSpace.Assessment.API.csproj" />
     <ProjectReference Include="..\..\..\src\Services\Assessment\ToeicSpace.Assessment.Application\ToeicSpace.Assessment.Application.csproj" />
     <ProjectReference Include="..\..\..\src\Services\Assessment\ToeicSpace.Assessment.Infrastructure\ToeicSpace.Assessment.Infrastructure.csproj" />
   </ItemGroup>

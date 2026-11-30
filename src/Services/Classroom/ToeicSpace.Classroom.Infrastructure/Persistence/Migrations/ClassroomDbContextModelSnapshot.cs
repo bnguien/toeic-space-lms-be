@@ -613,6 +613,25 @@ namespace ToeicSpace.Classroom.Infrastructure.Persistence.Migrations
                     b.ToTable("GoogleOAuthAttempts", (string)null);
                 });
 
+            modelBuilder.Entity("ToeicSpace.Classroom.Domain.Entities.GradebookPublication", b =>
+                {
+                    b.Property<Guid>("ClassId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("AssignmentId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("PublishedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<Guid>("PublishedBy")
+                        .HasColumnType("char(36)");
+
+                    b.HasKey("ClassId", "AssignmentId");
+
+                    b.ToTable("GradebookPublications", (string)null);
+                });
+
             modelBuilder.Entity("ToeicSpace.Classroom.Domain.Entities.Room", b =>
                 {
                     b.Property<Guid>("Id")
@@ -968,6 +987,15 @@ namespace ToeicSpace.Classroom.Infrastructure.Persistence.Migrations
                     b.HasOne("ToeicSpace.Classroom.Domain.Entities.ClassSession", null)
                         .WithMany()
                         .HasForeignKey("ClassSessionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ToeicSpace.Classroom.Domain.Entities.GradebookPublication", b =>
+                {
+                    b.HasOne("ToeicSpace.Classroom.Domain.Entities.Class", null)
+                        .WithMany()
+                        .HasForeignKey("ClassId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
