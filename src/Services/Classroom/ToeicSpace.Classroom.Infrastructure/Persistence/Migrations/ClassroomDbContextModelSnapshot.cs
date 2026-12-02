@@ -632,6 +632,25 @@ namespace ToeicSpace.Classroom.Infrastructure.Persistence.Migrations
                     b.ToTable("GradebookPublications", (string)null);
                 });
 
+            modelBuilder.Entity("ToeicSpace.Classroom.Domain.Entities.GradebookReminder", b =>
+                {
+                    b.Property<Guid>("ClassId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("AssignmentId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("StudentId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("SentAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("ClassId", "AssignmentId", "StudentId");
+
+                    b.ToTable("GradebookReminders", (string)null);
+                });
+
             modelBuilder.Entity("ToeicSpace.Classroom.Domain.Entities.Room", b =>
                 {
                     b.Property<Guid>("Id")
@@ -992,6 +1011,15 @@ namespace ToeicSpace.Classroom.Infrastructure.Persistence.Migrations
                 });
 
             modelBuilder.Entity("ToeicSpace.Classroom.Domain.Entities.GradebookPublication", b =>
+                {
+                    b.HasOne("ToeicSpace.Classroom.Domain.Entities.Class", null)
+                        .WithMany()
+                        .HasForeignKey("ClassId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ToeicSpace.Classroom.Domain.Entities.GradebookReminder", b =>
                 {
                     b.HasOne("ToeicSpace.Classroom.Domain.Entities.Class", null)
                         .WithMany()

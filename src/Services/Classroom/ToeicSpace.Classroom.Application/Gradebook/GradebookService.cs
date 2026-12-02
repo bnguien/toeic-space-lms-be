@@ -159,7 +159,7 @@ public sealed class GradebookService(
             ?? throw new ClassRuleException("assignment_not_found", "Assignment not found.", 404);
         if (!assignment.RequiresPublication)
             throw new ClassRuleException("publication_not_required", "This assignment is always visible to students.", 409);
-        await reader.SetPublicationAsync(classId, assignmentId, actor, published, ct);
+        await reader.SetPublicationAsync(classId, assignmentId, assignment.Title, actor, published, ct);
     }
 
     public async Task<ClassReportDto> GetReportAsync(

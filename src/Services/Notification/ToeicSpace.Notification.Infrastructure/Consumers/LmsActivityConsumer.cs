@@ -40,6 +40,9 @@ public sealed class LmsActivityConsumer(ISender sender) : IConsumer<LmsActivityI
             LmsActivity.TuitionWaived => ("Payment", "Bạn được miễn giảm học phí"),
             LmsActivity.ReconciliationRequired => ("Payment", "Có giao dịch cần đối soát"),
             LmsActivity.GrammarCommentReplied => ("Content", "Có người trả lời bình luận Grammar của bạn"),
+            LmsActivity.GradePublished => ("Classroom", "Điểm bài tập đã được công bố"),
+            LmsActivity.GradeUnpublished => ("Classroom", "Điểm bài tập đã được gỡ công bố"),
+            LmsActivity.AssignmentOverdue => ("Classroom", "Bạn có bài tập quá hạn"),
             _ => throw new ArgumentOutOfRangeException(nameof(message.Activity))
         };
         var body = string.IsNullOrWhiteSpace(message.Detail) ? title : $"{title}. {message.Detail}";

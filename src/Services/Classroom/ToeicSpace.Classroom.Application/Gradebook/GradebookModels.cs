@@ -77,7 +77,7 @@ public interface IGradebookDataReader
     Task<IReadOnlyDictionary<Guid, AttendanceCounts>> GetAttendanceAsync(Guid classId, CancellationToken ct);
     Task<IReadOnlyList<AttendanceEntry>> GetAttendanceHistoryAsync(Guid classId, Guid studentId, CancellationToken ct);
     Task<IReadOnlySet<Guid>> GetPublishedAssignmentIdsAsync(Guid classId, CancellationToken ct);
-    Task SetPublicationAsync(Guid classId, Guid assignmentId, Guid actorId, bool published, CancellationToken ct);
+    Task SetPublicationAsync(Guid classId, Guid assignmentId, string assignmentTitle, Guid actorId, bool published, CancellationToken ct);
 }
 
 public interface IGradebookExporter

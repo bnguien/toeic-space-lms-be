@@ -63,6 +63,7 @@ public static class DependencyInjection
         services.AddScoped<IClassroomAnalyticsReader, ClassroomAnalyticsReader>();
         services.AddScoped<IStudentWorkspaceService, StudentWorkspaceService>();
         services.AddScoped<IGradebookDataReader, GradebookDataReader>();
+        services.AddScoped<OverdueAssignmentReminderJob>();
         services.AddSingleton<IGradebookExporter, GradebookExporter>();
         services.AddSingleton<IClassAssignmentSource, MockClassAssignmentSource>();
         services.AddSingleton(new AssessmentResultsOptions

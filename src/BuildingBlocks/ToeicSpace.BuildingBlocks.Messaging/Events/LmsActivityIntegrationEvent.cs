@@ -31,6 +31,9 @@ public enum LmsActivity
     TuitionWaived,
     ReconciliationRequired,
     GrammarCommentReplied,
+    GradePublished,
+    GradeUnpublished,
+    AssignmentOverdue,
 }
 
 // Recipient IDs are Identity subjects. Detail contains only user-visible context.
