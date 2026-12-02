@@ -66,6 +66,13 @@ if (seedClassroomDemo)
 app.Services.GetRequiredService<Hangfire.IRecurringJobManager>().AddOrUpdate<
     ToeicSpace.Classroom.Infrastructure.Services.GoogleMeet.GoogleMeetProvisioningJob>(
     "classroom-google-meet-reconcile", x => x.ScanAsync(CancellationToken.None), "*/1 * * * *");
+var classroomTimeZone = app.Services.GetRequiredService<TimeZoneInfo>();
+app.Services.GetRequiredService<Hangfire.IRecurringJobManager>().AddOrUpdate<
+    ToeicSpace.Classroom.Infrastructure.Gradebook.OverdueAssignmentReminderJob>(
+    "classroom-gradebook-overdue-reminders",
+    x => x.ScanAsync(CancellationToken.None),
+    "0 8 * * *",
+    new RecurringJobOptions { TimeZone = classroomTimeZone });
 app.UseForwardedHeaders();
 app.UseSecurityHeaders();
 app.UseExceptionHandler();

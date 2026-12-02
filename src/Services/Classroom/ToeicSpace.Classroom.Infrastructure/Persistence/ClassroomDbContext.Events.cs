@@ -37,7 +37,7 @@ public sealed partial class ClassroomDbContext
         var audience = new Dictionary<Guid, Guid[]>();
         var names = new Dictionary<Guid, string>();
         async Task Add(LmsActivity type, Guid classId, Guid relatedId, Guid[]? recipients = null,
-            Guid? sessionTeacher = null, bool includeClassTeacher = true)
+            Guid? sessionTeacher = null, bool includeClassTeacher = true, string? extraDetail = null)
         {
             if (recipients == null)
             {
@@ -60,11 +60,19 @@ public sealed partial class ClassroomDbContext
                     await Classes.Where(x => x.Id == classId).Select(x => x.Name).FirstAsync(ct);
                 names.Add(classId, name);
             }
-            events.Add(new(type, recipients, relatedId, $"Lớp: {name}."));
+            var detail = string.IsNullOrWhiteSpace(extraDetail) ? $"Lớp: {name}." : $"Lớp: {name}. {extraDetail}";
+            events.Add(new(type, recipients, relatedId, detail));
         }
 
-        foreach (var entry in ChangeTracker.Entries().Where(x => x.State is EntityState.Added or EntityState.Modified).ToArray())
+        foreach (var entry in ChangeTracker.Entries().Where(x => x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted).ToArray())
         {
+            if (entry.State == EntityState.Deleted)
+            {
+                if (entry.Entity is GradebookPublication removed)
+                    await Add(LmsActivity.GradeUnpublished, removed.ClassId, removed.ClassId, includeClassTeacher: false,
+                        extraDetail: string.IsNullOrWhiteSpace(removed.AssignmentTitle) ? null : $"Bài tập: {removed.AssignmentTitle}.");
+                continue;
+            }
             var added = entry.State == EntityState.Added;
             bool Changed(string field) => !added && entry.Property(field).IsModified &&
                 !Equals(entry.Property(field).OriginalValue, entry.Property(field).CurrentValue);
@@ -113,6 +121,10 @@ public sealed partial class ClassroomDbContext
                 case SessionMeetProvisioning meet when Changed(nameof(meet.MeetingUrl)) || (added && meet.MeetingUrl != null):
                     var lesson = await ClassSessions.AsNoTracking().SingleAsync(x => x.Id == meet.ClassSessionId, ct);
                     await Add(LmsActivity.MeetChanged, lesson.ClassId, lesson.Id, sessionTeacher: lesson.TeacherId);
+                    break;
+                case GradebookPublication pub when added:
+                    await Add(LmsActivity.GradePublished, pub.ClassId, pub.ClassId, includeClassTeacher: false,
+                        extraDetail: string.IsNullOrWhiteSpace(pub.AssignmentTitle) ? null : $"Bài tập: {pub.AssignmentTitle}.");
                     break;
             }
         }
