@@ -15,6 +15,10 @@ public static class PracticeSetQueryExtensions
             : query.Where(practiceSet => practiceSet.Status == ContentStatus.Active);
     }
 
+    /// <summary>Leaves out the sets drawn for class assignments; they are reached only through the class.</summary>
+    public static IQueryable<ToeicPracticeSet> InCatalog(this IQueryable<ToeicPracticeSet> query)
+        => query.Where(practiceSet => practiceSet.Kind != PracticeSetKind.Assignment);
+
     public static async Task<IReadOnlyList<PracticeSetItemDto>> LoadItemsAsync(
         this IAssessmentDbContext context,
         Guid practiceSetId,

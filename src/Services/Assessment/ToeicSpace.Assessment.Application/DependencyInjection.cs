@@ -26,6 +26,7 @@ public static class DependencyInjection
         services.AddScoped<QuestionReferenceGuard>();
         services.AddScoped<TestStructureInspector>();
         services.AddScoped<ContentCacheInvalidator>();
+        services.AddScoped<PracticePool>();
 
         services.AddScoped<AttemptAccess>();
         services.AddScoped<AttemptContentReader>();

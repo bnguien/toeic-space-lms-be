@@ -1,3 +1,4 @@
+using ToeicSpace.Assessment.Application.Common.Querying;
 using ToeicSpace.Assessment.Application.DTOs.Attempts;
 using ToeicSpace.Assessment.Application.Interfaces.Persistence;
 using ToeicSpace.Assessment.Application.Services.Attempts;
@@ -23,7 +24,7 @@ public sealed class GetPracticeSetsProgressHandler
         CancellationToken cancellationToken)
     {
         var owner = _access.RequireLearner();
-        var sets = _context.ToeicPracticeSets.AsNoTracking().Where(set => set.Status == ContentStatus.Active);
+        var sets = _context.ToeicPracticeSets.AsNoTracking().InCatalog().Where(set => set.Status == ContentStatus.Active);
 
         if (request.Part is { } part)
         {

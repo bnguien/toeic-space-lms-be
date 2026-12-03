@@ -20,7 +20,7 @@ public static class AnalyticsRequestParser
 {
     /// <summary>Soft-deleted classes are never counted, so Deleted is not a valid status value.</summary>
     public static readonly IReadOnlyList<ClassStatus> ClassStatuses =
-        [ClassStatus.Draft, ClassStatus.Active, ClassStatus.Completed, ClassStatus.Archived];
+        [ClassStatus.Draft, ClassStatus.Active, ClassStatus.Paused, ClassStatus.Completed, ClassStatus.Archived];
 
     public static readonly IReadOnlyList<EnrollmentStatus> EnrollmentStatuses = Enum.GetValues<EnrollmentStatus>();
 

@@ -15,5 +15,10 @@ public enum PracticeSetKind
     /// <summary>
     /// Mixed drill for a single part (e.g. Part 5 - 200 questions).
     /// </summary>
-    PartDrill = 3
+    PartDrill = 3,
+
+    /// <summary>
+    /// Questions drawn at random for one class assignment. Hidden from catalogs and never edited by hand.
+    /// </summary>
+    Assignment = 4
 }

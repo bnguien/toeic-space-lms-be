@@ -1,3 +1,4 @@
+using ToeicSpace.Assessment.Application.Common.Querying;
 using ToeicSpace.Assessment.Application.Analytics.Common;
 using ToeicSpace.Assessment.Application.Interfaces.Persistence;
 using ToeicSpace.Assessment.Domain.Rules;
@@ -211,7 +212,7 @@ public static class BankMetrics
         IAssessmentDbContext context,
         AnalyticsRequest request)
     {
-        var query = context.ToeicPracticeSets.AsNoTracking();
+        var query = context.ToeicPracticeSets.AsNoTracking().InCatalog();
 
         if (request.Part is { } part)
         {

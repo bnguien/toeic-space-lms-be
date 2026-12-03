@@ -22,6 +22,7 @@ public sealed partial class ClassroomDbContext(DbContextOptions<ClassroomDbConte
     public DbSet<TeacherGoogleConnection> TeacherGoogleConnections => Set<TeacherGoogleConnection>();
     public DbSet<GoogleOAuthAttempt> GoogleOAuthAttempts => Set<GoogleOAuthAttempt>();
     public DbSet<SessionMeetProvisioning> SessionMeetProvisionings => Set<SessionMeetProvisioning>();
+    public DbSet<ClassAssignment> ClassAssignments => Set<ClassAssignment>();
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         LmsOutboxMessage.Configure(modelBuilder);
