@@ -17,6 +17,8 @@ public static class ErrorCodes
     public const string PassageInUse = "passage_in_use";
     public const string TestNotPublishable = "test_not_publishable";
     public const string PracticeSetNotPublishable = "practice_set_not_publishable";
+    public const string PracticeSetReadOnly = "practice_set_read_only";
+    public const string PracticePoolShort = "practice_pool_short";
     public const string AnswerKeyForbidden = "answer_key_forbidden";
 
     public const string AttemptUnavailable = "attempt_unavailable";

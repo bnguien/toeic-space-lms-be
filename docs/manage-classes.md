@@ -35,11 +35,13 @@ Core invariants:
 
 Allowed normal transitions: `Draft -> Active -> Completed -> Archived`, plus `Draft -> Archived` and `Active -> Archived`. Archive records the immediately preceding status (`Draft`, `Active`, or `Completed`) in `ArchivedFromStatus`. `POST /restore` restores an Archived class exactly to that status. Soft delete changes Archived to Deleted; `POST /admin-restore` restores a Deleted class **directly to that same original status**, without requiring a second restore. Both restore actions clear `ArchivedFromStatus`; restoring to Active still requires valid dates and an eligible current teacher. Status PATCH cannot restore or delete. Legacy Archived/Deleted classes with no recorded prior status return `restore_state_unknown` (409) rather than guessing; resolve their previous status manually before restoring. Draft permits metadata edits and assign, reassign or unassign. Active permits Name, Description and EndDate edits, and reassign only; Code and StartDate are immutable. Completed and Archived permit no normal metadata or assignment edits.
 
+**Paused.** `Active <-> Paused` (`POST /pause`, `POST /resume`), and `Paused -> Completed / Archived` through the Admin status change. A paused class takes no new scheduling, enrollment or assignments (`CanEdit` is false) and students cannot open its assignments; Name and Description stay editable. Resuming re-runs the activation checks. Archive from Paused restores to Paused. Pausing and resuming notify the class's students (`ClassPaused`, `ClassResumed`).
+
 Activation checks Code, Name, both dates, date order, current assignment and the latest consumed Teacher eligibility. If a teacher becomes inactive or loses the role, only the projection changes; class status and all `ClassInstructor` records remain intact.
 
 Draft classes with valid start/end dates automatically transition to Active when the local start date arrives (provided the end date has not passed and the current teacher is eligible). Classroom checks on service startup and every five minutes using `Classroom:TimeZoneId` (default `Asia/Ho_Chi_Minh`). The job reuses the normal activation command and its validations; an ineligible/missing teacher leaves the class in Draft until a later check, without bypassing eligibility. Automatic updates set `UpdatedBy` to `Guid.Empty` to identify the system actor. This job does not automatically complete or delete classes.
 
-Only Admin can create, list all, edit, change status, archive and change assignments. Teacher can list only current classes and read details only while currently assigned. Other authenticated roles have no class endpoints. Audit actor IDs are taken from JWT `sub`.
+Only Admin can create, list all, edit, change status, archive and change assignments. Teacher can list only current classes and read details only while currently assigned. The current teacher may also edit Name/Description (`PATCH /info`) and pause or resume the class. Other authenticated roles have no class endpoints. Audit actor IDs are taken from JWT `sub`.
 
 ## Teacher event flow and consistency
 
@@ -107,6 +109,9 @@ Routes below are within Classroom (`/classroom` through the gateway). Responses 
 | GET | `/api/v1/classes/me` | Teacher | Current classes of JWT subject; page/pageSize |
 | GET | `/api/v1/classes/{id}` | Admin/Teacher | Detail; Admin receives assignment history, Teacher requires current assignment and does not receive history |
 | PATCH | `/api/v1/classes/{id}` | Admin | Partially edit metadata. Omitted fields remain unchanged; explicit `null` clears optional Description/StartDate/EndDate. Code remains immutable. |
+| PATCH | `/api/v1/classes/{id}/info` | Admin, current Teacher | `{ name, description }` while Draft, Active or Paused |
+| POST | `/api/v1/classes/{id}/pause` | Admin, current Teacher | Active → Paused |
+| POST | `/api/v1/classes/{id}/resume` | Admin, current Teacher | Paused → Active (activation checks) |
 | PATCH | `/api/v1/classes/{id}/status` | Admin | Transition via `{ "status": "Active" }`, etc. |
 | POST | `/api/v1/classes/{id}/archive` | Admin | Transition to Archived |
 | POST | `/api/v1/classes/{id}/restore` | Admin | Restore Archived to its recorded `ArchivedFromStatus` |

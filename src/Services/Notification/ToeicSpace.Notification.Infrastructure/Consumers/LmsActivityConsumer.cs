@@ -43,6 +43,9 @@ public sealed class LmsActivityConsumer(ISender sender) : IConsumer<LmsActivityI
             LmsActivity.GradePublished => ("Classroom", "Điểm bài tập đã được công bố"),
             LmsActivity.GradeUnpublished => ("Classroom", "Điểm bài tập đã được gỡ công bố"),
             LmsActivity.AssignmentOverdue => ("Classroom", "Bạn có bài tập quá hạn"),
+            LmsActivity.AssignmentPublished => ("Classroom", "Lớp có bài tập mới"),
+            LmsActivity.ClassPaused => ("Classroom", "Lớp học tạm ngưng"),
+            LmsActivity.ClassResumed => ("Classroom", "Lớp học đã hoạt động lại"),
             _ => throw new ArgumentOutOfRangeException(nameof(message.Activity))
         };
         var body = string.IsNullOrWhiteSpace(message.Detail) ? title : $"{title}. {message.Detail}";

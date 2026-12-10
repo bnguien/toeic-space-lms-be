@@ -519,6 +519,7 @@ services:
       Jwt__PublicKey: ${JWT_PUBLIC_KEY}
       Assessment__BaseUrl: http://assessment-api:8080/
       InternalApi__Key: ${INTERNAL_API_KEY}
+      PracticeApp__BaseUrl: ${PRACTICE_APP_URL:-}
       GoogleMeet__ClientId: ${GOOGLE_MEET_CLIENT_ID}
       GoogleMeet__ClientSecret: ${GOOGLE_MEET_CLIENT_SECRET}
       GoogleMeet__RedirectUri: ${GOOGLE_MEET_REDIRECT_URI}

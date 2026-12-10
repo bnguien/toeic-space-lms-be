@@ -24,6 +24,7 @@ public sealed partial class ClassroomDbContext(DbContextOptions<ClassroomDbConte
     public DbSet<SessionMeetProvisioning> SessionMeetProvisionings => Set<SessionMeetProvisioning>();
     public DbSet<GradebookPublication> GradebookPublications => Set<GradebookPublication>();
     public DbSet<GradebookReminder> GradebookReminders => Set<GradebookReminder>();
+    public DbSet<ClassAssignment> ClassAssignments => Set<ClassAssignment>();
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         LmsOutboxMessage.Configure(modelBuilder);

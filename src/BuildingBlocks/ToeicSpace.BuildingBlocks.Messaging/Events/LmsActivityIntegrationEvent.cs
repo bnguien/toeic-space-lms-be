@@ -34,6 +34,9 @@ public enum LmsActivity
     GradePublished,
     GradeUnpublished,
     AssignmentOverdue,
+    AssignmentPublished,
+    ClassPaused,
+    ClassResumed,
 }
 
 // Recipient IDs are Identity subjects. Detail contains only user-visible context.

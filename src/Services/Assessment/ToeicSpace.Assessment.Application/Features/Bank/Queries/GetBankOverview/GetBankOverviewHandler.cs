@@ -1,3 +1,4 @@
+using ToeicSpace.Assessment.Application.Common.Querying;
 using ToeicSpace.Assessment.Application.DTOs.Bank;
 using ToeicSpace.Assessment.Application.Interfaces.Persistence;
 using ToeicSpace.Assessment.Domain.Rules;
@@ -48,13 +49,14 @@ public sealed class GetBankOverviewHandler : IRequestHandler<GetBankOverviewQuer
 
         var practiceSets = await _context.ToeicPracticeSets
             .AsNoTracking()
+            .InCatalog()
             .GroupBy(practiceSet => practiceSet.Kind)
             .Select(group => new { Kind = group.Key, Sets = group.Count() })
             .ToListAsync(cancellationToken);
 
         var practiceSetQuestions = await _context.ToeicPracticeSetItems
             .AsNoTracking()
-            .Join(_context.ToeicPracticeSets, item => item.PracticeSetId, practiceSet => practiceSet.Id,
+            .Join(_context.ToeicPracticeSets.InCatalog(), item => item.PracticeSetId, practiceSet => practiceSet.Id,
                 (item, practiceSet) => practiceSet.Kind)
             .GroupBy(kind => kind)
             .Select(group => new { Kind = group.Key, Questions = group.Count() })
