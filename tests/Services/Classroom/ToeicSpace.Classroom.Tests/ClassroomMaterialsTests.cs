@@ -2,13 +2,18 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using ToeicSpace.BuildingBlocks.Security.Jwt;
 using ToeicSpace.BuildingBlocks.Storage.Abstractions;
 using ToeicSpace.Classroom.API.Controllers;
+using ToeicSpace.Classroom.Application.Features.ClassroomMaterials;
+using ToeicSpace.Classroom.Application.Interfaces;
+using ToeicSpace.Classroom.Application.Interfaces.Repositories;
 using ToeicSpace.Classroom.Domain.Entities;
 using ToeicSpace.Classroom.Domain.Enums;
 using ToeicSpace.Classroom.Domain.Exceptions;
 using ToeicSpace.Classroom.Infrastructure.Persistence;
+using ToeicSpace.Classroom.Infrastructure.Persistence.Repositories;
 using Xunit;
 
 namespace ToeicSpace.Classroom.Tests;
@@ -31,7 +36,9 @@ public sealed class ClassroomMaterialsTests
             new ClassroomMaterial { ClassId = classroom.Id, Title = "Draft", Kind = "Link", ExternalUrl = "https://example.com", Status = "Draft" });
         await db.SaveChangesAsync();
 
-        var controller = Controller(db, new FakeStorage(), studentId, "User");
+        var storage = new FakeStorage();
+        using var services = Services(db, storage);
+        var controller = Controller(services, studentId, "User");
         var result = await controller.List(classroom.Id, null, default);
 
         Assert.Equal("Published", Assert.Single(result).Title);
@@ -50,7 +57,8 @@ public sealed class ClassroomMaterialsTests
         });
         await db.SaveChangesAsync();
         var storage = new FakeStorage();
-        var controller = Controller(db, storage, teacherId, "Teacher");
+        using var services = Services(db, storage);
+        var controller = Controller(services, teacherId, "Teacher");
 
         var bytes = new byte[1024];
         var file = new FormFile(new MemoryStream(bytes), 0, bytes.Length, "file", "lesson.pdf")
@@ -76,10 +84,20 @@ public sealed class ClassroomMaterialsTests
         return classroom;
     }
 
-    private static ClassroomMaterialsController Controller(ClassroomDbContext db, IObjectStorageService storage,
-        Guid userId, string role)
+    private static ServiceProvider Services(ClassroomDbContext db, IObjectStorageService storage) =>
+        new ServiceCollection()
+            .AddLogging()
+            .AddMediatR(config =>
+                config.RegisterServicesFromAssembly(typeof(ListClassroomMaterialsQuery).Assembly))
+            .AddSingleton<IClassroomMaterialRepository>(new ClassroomMaterialRepository(db))
+            .AddSingleton<IUnitOfWork>(new UnitOfWork(db))
+            .AddSingleton(storage)
+            .BuildServiceProvider();
+
+    private static ClassroomMaterialsController Controller(IServiceProvider services, Guid userId, string role)
     {
-        var controller = new ClassroomMaterialsController(db, storage);
+        var controller = new ClassroomMaterialsController(
+            services.GetRequiredService<MediatR.ISender>());
         var identity = new ClaimsIdentity([
             new Claim(AccessTokenDefaults.SubjectClaim, userId.ToString()),
             new Claim(ClaimTypes.Role, role)
