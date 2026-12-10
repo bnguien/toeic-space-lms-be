@@ -17,6 +17,7 @@ using ToeicSpace.Classroom.Infrastructure.Persistence.Seeding;
 using ToeicSpace.Classroom.Application.Features.GoogleMeet;
 using ToeicSpace.Classroom.Infrastructure.Services.GoogleMeet;
 using ToeicSpace.Classroom.Infrastructure.Services.StudentWorkspace;
+using ToeicSpace.Classroom.Infrastructure.Services.Assessment;
 using Hangfire;
 using Hangfire.MySql;
 
@@ -60,6 +61,14 @@ public static class DependencyInjection
         services.AddScoped<IEnrollmentImportReader, EnrollmentImportReader>();
         services.AddScoped<IClassroomAnalyticsReader, ClassroomAnalyticsReader>();
         services.AddScoped<IStudentWorkspaceService, StudentWorkspaceService>();
+        services.AddScoped<IClassAssignmentRepository, ClassAssignmentRepository>();
+        services.AddScoped<ITeacherStatsReader, TeacherStatsReader>();
+        services.Configure<AssessmentOptions>(config.GetSection(AssessmentOptions.SectionName));
+        services.Configure<PracticeAppOptions>(config.GetSection(PracticeAppOptions.SectionName));
+        services.AddHttpContextAccessor();
+        services.AddHttpClient<IAssessmentCatalogClient, AssessmentCatalogClient>(client =>
+            client.Timeout = TimeSpan.FromSeconds(10));
+        services.AddSingleton<IPracticeAppLinks, PracticeAppLinks>();
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton(_ => TimeZoneInfo.FindSystemTimeZoneById(
             config["Classroom:TimeZoneId"] ?? "Asia/Ho_Chi_Minh"));

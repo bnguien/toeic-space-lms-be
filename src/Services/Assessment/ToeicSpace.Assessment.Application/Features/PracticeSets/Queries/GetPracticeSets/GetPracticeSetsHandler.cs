@@ -27,7 +27,8 @@ public sealed class GetPracticeSetsHandler : IRequestHandler<GetPracticeSetsQuer
     {
         var query = _context.ToeicPracticeSets
             .AsNoTracking()
-            .VisibleTo(_currentUser.CanManageContent);
+            .VisibleTo(_currentUser.CanManageContent)
+            .InCatalog();
 
         if (request.OwnedOnly)
         {

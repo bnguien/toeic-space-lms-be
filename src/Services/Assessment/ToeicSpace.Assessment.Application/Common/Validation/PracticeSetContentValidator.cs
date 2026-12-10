@@ -17,7 +17,9 @@ public sealed class PracticeSetContentValidator : AbstractValidator<IPracticeSet
             .MaximumLength(2000);
 
         RuleFor(practiceSet => practiceSet.Kind)
-            .IsInEnum();
+            .IsInEnum()
+            .NotEqual(PracticeSetKind.Assignment)
+            .WithMessage("Class practice sets are drawn, not written by hand.");
 
         RuleFor(practiceSet => practiceSet.Part)
             .IsInEnum();
