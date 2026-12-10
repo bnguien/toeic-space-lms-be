@@ -6,7 +6,7 @@ using ToeicSpace.Classroom.Domain.Enums;
 
 namespace ToeicSpace.Classroom.Infrastructure.Persistence.Repositories;
 
-public sealed class GradebookDataReader(ClassroomDbContext db, TimeProvider clock) : IGradebookDataReader
+public sealed class GradebookDataReader(ClassroomDbContext db) : IGradebookDataReader
 {
     private async Task<Dictionary<Guid, string>> TeacherNamesAsync(IReadOnlyCollection<Guid> classIds, CancellationToken ct) =>
         (await (from i in db.ClassInstructors.AsNoTracking()
@@ -90,28 +90,4 @@ public sealed class GradebookDataReader(ClassroomDbContext db, TimeProvider cloc
     public async Task<IReadOnlySet<Guid>> GetPublishedAssignmentIdsAsync(Guid classId, CancellationToken ct) =>
         (await db.GradebookPublications.AsNoTracking().Where(x => x.ClassId == classId)
             .Select(x => x.AssignmentId).ToListAsync(ct)).ToHashSet();
-
-    public async Task SetPublicationAsync(
-        Guid classId, Guid assignmentId, string assignmentTitle, Guid actorId, bool published, CancellationToken ct)
-    {
-        var existing = await db.GradebookPublications
-            .SingleOrDefaultAsync(x => x.ClassId == classId && x.AssignmentId == assignmentId, ct);
-        if (published && existing is null)
-            db.GradebookPublications.Add(new()
-            {
-                ClassId = classId,
-                AssignmentId = assignmentId,
-                PublishedBy = actorId,
-                PublishedAt = clock.GetUtcNow().UtcDateTime,
-                AssignmentTitle = assignmentTitle
-            });
-        else if (!published && existing is not null)
-        {
-            existing.AssignmentTitle = assignmentTitle;
-            db.GradebookPublications.Remove(existing);
-        }
-        else
-            return;
-        await db.SaveChangesAsync(ct);
-    }
 }

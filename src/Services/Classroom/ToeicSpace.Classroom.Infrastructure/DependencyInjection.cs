@@ -66,9 +66,13 @@ public static class DependencyInjection
         services.AddScoped<IClassroomAnalyticsReader, ClassroomAnalyticsReader>();
         services.AddScoped<IStudentWorkspaceService, StudentWorkspaceService>();
         services.AddScoped<IGradebookDataReader, GradebookDataReader>();
+        services.AddScoped<IGradebookPublicationRepository, GradebookPublicationRepository>();
         services.AddScoped<OverdueAssignmentReminderJob>();
         services.AddSingleton<IGradebookExporter, GradebookExporter>();
-        services.AddSingleton<IClassAssignmentSource, MockClassAssignmentSource>();
+        if (config.GetValue<bool>("Gradebook:UseMockAssignments"))
+            services.AddSingleton<IClassAssignmentSource, MockClassAssignmentSource>();
+        else
+            services.AddScoped<IClassAssignmentSource, ClassroomClassAssignmentSource>();
         services.AddSingleton(new AssessmentResultsOptions
         {
             BaseUrl = config["Assessment:BaseUrl"],

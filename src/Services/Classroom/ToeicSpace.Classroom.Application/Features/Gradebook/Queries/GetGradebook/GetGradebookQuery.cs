@@ -1,8 +1,8 @@
 using ToeicSpace.Classroom.Application.DTOs.Gradebook;
 
-namespace ToeicSpace.Classroom.Application.Features.Gradebook.Queries.GetClassGradebook;
+namespace ToeicSpace.Classroom.Application.Features.Gradebook.Queries.GetGradebook;
 
-public sealed record GetClassGradebookQuery(
+public sealed record GetGradebookQuery(
     Guid ClassId,
     Guid Actor,
     string Role,

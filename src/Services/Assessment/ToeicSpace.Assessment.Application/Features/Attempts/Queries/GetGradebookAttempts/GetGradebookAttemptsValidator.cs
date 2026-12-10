@@ -1,4 +1,4 @@
-namespace ToeicSpace.Assessment.Application.Features.Gradebook.Queries.GetGradebookAttempts;
+namespace ToeicSpace.Assessment.Application.Features.Attempts.Queries.GetGradebookAttempts;
 
 public sealed class GetGradebookAttemptsValidator : AbstractValidator<GetGradebookAttemptsQuery>
 {

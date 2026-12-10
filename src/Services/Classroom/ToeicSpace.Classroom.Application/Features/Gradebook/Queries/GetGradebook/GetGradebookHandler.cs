@@ -2,15 +2,15 @@ using ToeicSpace.Classroom.Application.DTOs.Gradebook;
 using ToeicSpace.Classroom.Application.Interfaces.Repositories;
 using ToeicSpace.Classroom.Application.Interfaces.Services;
 
-namespace ToeicSpace.Classroom.Application.Features.Gradebook.Queries.GetClassGradebook;
+namespace ToeicSpace.Classroom.Application.Features.Gradebook.Queries.GetGradebook;
 
-public sealed class GetClassGradebookHandler(
+public sealed class GetGradebookHandler(
     IGradebookDataReader reader,
     IClassAssignmentSource assignmentSource,
     IAssessmentResultsClient assessment,
-    TimeProvider clock) : IRequestHandler<GetClassGradebookQuery, GradebookDto>
+    TimeProvider clock) : IRequestHandler<GetGradebookQuery, GradebookDto>
 {
-    public async Task<GradebookDto> Handle(GetClassGradebookQuery request, CancellationToken ct)
+    public async Task<GradebookDto> Handle(GetGradebookQuery request, CancellationToken ct)
     {
         var normalized = GradebookSnapshotLoader.Normalize(request.Options);
         var info = await GradebookSnapshotLoader.AuthorizeStaffAsync(reader, request.ClassId, request.Actor, request.Role, ct);

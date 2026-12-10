@@ -8,7 +8,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using ToeicSpace.Assessment.API.Security;
 using ToeicSpace.Assessment.Application.DTOs.Gradebook;
-using ToeicSpace.Assessment.Application.Features.Gradebook.Queries.GetGradebookAttempts;
+using ToeicSpace.Assessment.Application.Features.Attempts.Queries.GetGradebookAttempts;
 using ToeicSpace.Assessment.Domain.Entities;
 using ToeicSpace.Assessment.Domain.Enums;
 using ToeicSpace.Assessment.Infrastructure.Persistence;

@@ -2,11 +2,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using ToeicSpace.Classroom.Application.DTOs.Gradebook;
 using ToeicSpace.Classroom.Application.Features.Gradebook;
-using ToeicSpace.Classroom.Application.Features.Gradebook.Commands.SetAssignmentPublication;
+using ToeicSpace.Classroom.Application.Features.Gradebook.Commands.SetGradebookPublication;
 using ToeicSpace.Classroom.Application.Features.Gradebook.Queries.ExportAdminClassReport;
-using ToeicSpace.Classroom.Application.Features.Gradebook.Queries.ExportClassGradebook;
+using ToeicSpace.Classroom.Application.Features.Gradebook.Queries.ExportGradebook;
 using ToeicSpace.Classroom.Application.Features.Gradebook.Queries.GetAdminClassReport;
-using ToeicSpace.Classroom.Application.Features.Gradebook.Queries.GetClassGradebook;
+using ToeicSpace.Classroom.Application.Features.Gradebook.Queries.GetGradebook;
 using ToeicSpace.Classroom.Application.Features.Gradebook.Queries.GetMyClassResults;
 using ToeicSpace.Classroom.Application.Features.Gradebook.Queries.GetStudentProgress;
 using ToeicSpace.Classroom.Application.Interfaces.Repositories;
@@ -181,6 +181,7 @@ public sealed class GradebookFeatureTests
 
     private sealed class FeatureRunner(
         IGradebookDataReader reader,
+        IGradebookPublicationRepository publications,
         IClassAssignmentSource assignments,
         IAssessmentResultsClient assessment,
         IGradebookExporter exporter,
@@ -188,13 +189,13 @@ public sealed class GradebookFeatureTests
     {
         public Task<GradebookDto> GetGradebookAsync(
             Guid classId, Guid actor, string role, GradebookQueryOptions options, CancellationToken ct) =>
-            new GetClassGradebookHandler(reader, assignments, assessment, clock)
-                .Handle(new GetClassGradebookQuery(classId, actor, role, options), ct);
+            new GetGradebookHandler(reader, assignments, assessment, clock)
+                .Handle(new GetGradebookQuery(classId, actor, role, options), ct);
 
         public Task<byte[]> ExportGradebookAsync(
             Guid classId, Guid actor, string role, GradebookQueryOptions options, CancellationToken ct) =>
-            new ExportClassGradebookHandler(reader, assignments, assessment, exporter, clock)
-                .Handle(new ExportClassGradebookQuery(classId, actor, role, options), ct);
+            new ExportGradebookHandler(reader, assignments, assessment, exporter, clock)
+                .Handle(new ExportGradebookQuery(classId, actor, role, options), ct);
 
         public Task<StudentProgressDto> GetStudentProgressAsync(
             Guid classId, Guid studentId, Guid actor, string role, CancellationToken ct) =>
@@ -207,8 +208,8 @@ public sealed class GradebookFeatureTests
 
         public Task SetPublicationAsync(
             Guid classId, Guid assignmentId, Guid actor, string role, bool published, CancellationToken ct) =>
-            new SetAssignmentPublicationHandler(reader, assignments)
-                .Handle(new SetAssignmentPublicationCommand(classId, assignmentId, actor, role, published), ct);
+            new SetGradebookPublicationHandler(reader, publications, assignments)
+                .Handle(new SetGradebookPublicationCommand(classId, assignmentId, actor, role, published), ct);
 
         public Task<ClassReportDto> GetReportAsync(
             string? search, ClassStatus? status, string? sort, bool descending, int page, int pageSize, CancellationToken ct) =>
@@ -281,7 +282,8 @@ public sealed class GradebookFeatureTests
             await Db.SaveChangesAsync();
 
             Assessment = new FakeAssessment(attempts);
-            return new FeatureRunner(new GradebookDataReader(Db, new FixedClock()),
+            return new FeatureRunner(new GradebookDataReader(Db),
+                new GradebookPublicationRepository(Db, new FixedClock()),
                 new FakeAssignments(Practice, Exam), Assessment, new GradebookExporter(), new FixedClock());
         }
 
@@ -439,12 +441,12 @@ public sealed class GradebookFeatureTests
     {
         var w = new World();
         var service = await w.BuildAsync();
-        var queryValidator = new GetClassGradebookValidator();
-        Assert.False(queryValidator.Validate(new GetClassGradebookQuery(w.Cls.Id, w.Teacher, "Teacher", new(Sort: "password"))).IsValid);
-        Assert.False(queryValidator.Validate(new GetClassGradebookQuery(w.Cls.Id, w.Teacher, "Teacher", new(Filter: "x"))).IsValid);
-        Assert.True(queryValidator.Validate(new GetClassGradebookQuery(w.Cls.Id, w.Teacher, "Teacher", new())).IsValid);
-        var exportValidator = new ExportClassGradebookValidator();
-        Assert.False(exportValidator.Validate(new ExportClassGradebookQuery(w.Cls.Id, w.Teacher, "Teacher", new(Sort: "password"))).IsValid);
+        var queryValidator = new GetGradebookValidator();
+        Assert.False(queryValidator.Validate(new GetGradebookQuery(w.Cls.Id, w.Teacher, "Teacher", new(Sort: "password"))).IsValid);
+        Assert.False(queryValidator.Validate(new GetGradebookQuery(w.Cls.Id, w.Teacher, "Teacher", new(Filter: "x"))).IsValid);
+        Assert.True(queryValidator.Validate(new GetGradebookQuery(w.Cls.Id, w.Teacher, "Teacher", new())).IsValid);
+        var exportValidator = new ExportGradebookValidator();
+        Assert.False(exportValidator.Validate(new ExportGradebookQuery(w.Cls.Id, w.Teacher, "Teacher", new(Sort: "password"))).IsValid);
 
         await Assert.ThrowsAsync<ClassRuleException>(() =>
             service.GetGradebookAsync(w.Cls.Id, w.Teacher, "Teacher", new(Sort: "password"), default));
@@ -540,6 +542,72 @@ public sealed class GradebookFeatureTests
         var other = await source.GetAssignmentsAsync(Guid.NewGuid(), default);
         Assert.Equal("Everyone", Assert.Single(other).Title);
         Assert.True(other[0].RequiresPublication);
+    }
+
+    [Fact]
+    public async Task Classroom_assignment_source_reads_published_assignments_and_sets_publication_requirement()
+    {
+        await using var db = new ClassroomDbContext(new DbContextOptionsBuilder<ClassroomDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var classId = Guid.NewGuid();
+        var otherClassId = Guid.NewGuid();
+        var available = new DateTime(2026, 11, 1, 8, 0, 0, DateTimeKind.Unspecified);
+        var due = new DateTime(2026, 11, 15, 23, 59, 0, DateTimeKind.Unspecified);
+
+        db.ClassAssignments.AddRange(
+            new ClassAssignment
+            {
+                ClassId = classId,
+                Title = "Draft Test",
+                Kind = AssignmentKind.Test,
+                SourceId = Guid.NewGuid(),
+                AvailableFrom = available,
+                Status = AssignmentStatus.Draft
+            },
+            new ClassAssignment
+            {
+                ClassId = classId,
+                Title = "Published Practice",
+                Kind = AssignmentKind.PracticeSet,
+                SourceId = Guid.NewGuid(),
+                AvailableFrom = available,
+                DueAt = due,
+                Status = AssignmentStatus.Published
+            },
+            new ClassAssignment
+            {
+                ClassId = classId,
+                Title = "Published Full Test",
+                Kind = AssignmentKind.Test,
+                SourceId = Guid.NewGuid(),
+                AvailableFrom = available,
+                DueAt = due.AddDays(2),
+                Status = AssignmentStatus.Published
+            },
+            new ClassAssignment
+            {
+                ClassId = otherClassId,
+                Title = "Other Class Test",
+                Kind = AssignmentKind.Test,
+                SourceId = Guid.NewGuid(),
+                AvailableFrom = available,
+                Status = AssignmentStatus.Published
+            });
+        await db.SaveChangesAsync();
+
+        var source = new ClassroomClassAssignmentSource(new ClassAssignmentRepository(db));
+        var items = await source.GetAssignmentsAsync(classId, default);
+
+        Assert.Equal(2, items.Count);
+        var practice = Assert.Single(items, a => a.Title == "Published Practice");
+        Assert.Equal(AssignmentKind.PracticeSet, practice.Kind);
+        Assert.False(practice.RequiresPublication);
+        Assert.Equal(DateTimeKind.Utc, practice.AvailableFrom.Kind);
+        Assert.Equal(DateTimeKind.Utc, practice.DueAt!.Value.Kind);
+
+        var test = Assert.Single(items, a => a.Title == "Published Full Test");
+        Assert.Equal(AssignmentKind.Test, test.Kind);
+        Assert.True(test.RequiresPublication);
     }
 
     [Fact]

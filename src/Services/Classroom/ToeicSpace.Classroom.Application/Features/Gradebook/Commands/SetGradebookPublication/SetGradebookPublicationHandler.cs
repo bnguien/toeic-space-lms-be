@@ -2,13 +2,14 @@ using ToeicSpace.Classroom.Application.Interfaces.Repositories;
 using ToeicSpace.Classroom.Application.Interfaces.Services;
 using ToeicSpace.Classroom.Domain.Exceptions;
 
-namespace ToeicSpace.Classroom.Application.Features.Gradebook.Commands.SetAssignmentPublication;
+namespace ToeicSpace.Classroom.Application.Features.Gradebook.Commands.SetGradebookPublication;
 
-public sealed class SetAssignmentPublicationHandler(
+public sealed class SetGradebookPublicationHandler(
     IGradebookDataReader reader,
-    IClassAssignmentSource assignmentSource) : IRequestHandler<SetAssignmentPublicationCommand>
+    IGradebookPublicationRepository publications,
+    IClassAssignmentSource assignmentSource) : IRequestHandler<SetGradebookPublicationCommand>
 {
-    public async Task Handle(SetAssignmentPublicationCommand request, CancellationToken ct)
+    public async Task Handle(SetGradebookPublicationCommand request, CancellationToken ct)
     {
         await GradebookSnapshotLoader.AuthorizeStaffAsync(reader, request.ClassId, request.Actor, request.Role, ct);
         var assignment = (await assignmentSource.GetAssignmentsAsync(request.ClassId, ct))
@@ -16,6 +17,6 @@ public sealed class SetAssignmentPublicationHandler(
             ?? throw new ClassRuleException("assignment_not_found", "Assignment not found.", 404);
         if (!assignment.RequiresPublication)
             throw new ClassRuleException("publication_not_required", "This assignment is always visible to students.", 409);
-        await reader.SetPublicationAsync(request.ClassId, request.AssignmentId, assignment.Title, request.Actor, request.Published, ct);
+        await publications.SetPublicationAsync(request.ClassId, request.AssignmentId, assignment.Title, request.Actor, request.Published, ct);
     }
 }

@@ -1,10 +1,10 @@
 using ToeicSpace.Classroom.Application.DTOs.Gradebook;
 
-namespace ToeicSpace.Classroom.Application.Features.Gradebook.Queries.GetClassGradebook;
+namespace ToeicSpace.Classroom.Application.Features.Gradebook.Queries.ExportGradebook;
 
-public sealed class GetClassGradebookValidator : AbstractValidator<GetClassGradebookQuery>
+public sealed class ExportGradebookValidator : AbstractValidator<ExportGradebookQuery>
 {
-    public GetClassGradebookValidator()
+    public ExportGradebookValidator()
     {
         RuleFor(x => x.ClassId).NotEmpty();
         RuleFor(x => x.Actor).NotEmpty();

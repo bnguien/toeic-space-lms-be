@@ -1,7 +1,7 @@
 using ToeicSpace.Assessment.Application.DTOs.Gradebook;
 using ToeicSpace.Assessment.Application.Interfaces.Persistence;
 
-namespace ToeicSpace.Assessment.Application.Features.Gradebook.Queries.GetGradebookAttempts;
+namespace ToeicSpace.Assessment.Application.Features.Attempts.Queries.GetGradebookAttempts;
 
 /// <summary>
 /// Raw completed attempts for a bounded set of users and sources. Callers (Classroom) are responsible for

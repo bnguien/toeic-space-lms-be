@@ -4,7 +4,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using ToeicSpace.BuildingBlocks.Messaging.Events;
 using ToeicSpace.BuildingBlocks.Persistence;
 using ToeicSpace.Classroom.Application.DTOs.Gradebook;
-using ToeicSpace.Classroom.Application.Features.Gradebook.Commands.SetAssignmentPublication;
+using ToeicSpace.Classroom.Application.Features.Gradebook.Commands.SetGradebookPublication;
 using ToeicSpace.Classroom.Application.Interfaces.Services;
 using ToeicSpace.Classroom.Domain.Entities;
 using ToeicSpace.Classroom.Domain.Enums;
@@ -70,10 +70,13 @@ public sealed class GradebookNotificationTests
         await db.SaveChangesAsync();
 
         var clock = new FixedClock();
-        var handler = new SetAssignmentPublicationHandler(new GradebookDataReader(db, clock), new FakeAssignments(assignment));
+        var handler = new SetGradebookPublicationHandler(
+            new GradebookDataReader(db),
+            new GradebookPublicationRepository(db, clock),
+            new FakeAssignments(assignment));
 
-        await handler.Handle(new SetAssignmentPublicationCommand(cls.Id, assignment.AssignmentId, teacher, "Teacher", Published: true), default);
-        await handler.Handle(new SetAssignmentPublicationCommand(cls.Id, assignment.AssignmentId, teacher, "Teacher", Published: true), default);
+        await handler.Handle(new SetGradebookPublicationCommand(cls.Id, assignment.AssignmentId, teacher, "Teacher", Published: true), default);
+        await handler.Handle(new SetGradebookPublicationCommand(cls.Id, assignment.AssignmentId, teacher, "Teacher", Published: true), default);
 
         var publishedOutbox = await db.Set<LmsOutboxMessage>().AsNoTracking().ToListAsync();
         var pubMsg = JsonSerializer.Deserialize<LmsActivityIntegrationEvent>(Assert.Single(publishedOutbox).Payload)!;
@@ -86,8 +89,8 @@ public sealed class GradebookNotificationTests
         Assert.Contains("Mock Test 1", pubMsg.Detail);
         Assert.DoesNotContain("990", pubMsg.Detail);
 
-        await handler.Handle(new SetAssignmentPublicationCommand(cls.Id, assignment.AssignmentId, teacher, "Teacher", Published: false), default);
-        await handler.Handle(new SetAssignmentPublicationCommand(cls.Id, assignment.AssignmentId, teacher, "Teacher", Published: false), default);
+        await handler.Handle(new SetGradebookPublicationCommand(cls.Id, assignment.AssignmentId, teacher, "Teacher", Published: false), default);
+        await handler.Handle(new SetGradebookPublicationCommand(cls.Id, assignment.AssignmentId, teacher, "Teacher", Published: false), default);
 
         var allOutbox = await db.Set<LmsOutboxMessage>().AsNoTracking().OrderBy(x => x.OccurredOn).ToListAsync();
         Assert.Equal(2, allOutbox.Count);
