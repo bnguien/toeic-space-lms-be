@@ -4,7 +4,16 @@ using Microsoft.AspNetCore.Mvc;
 using ToeicSpace.BuildingBlocks.Security.Jwt;
 using ToeicSpace.Classroom.API.DTOs;
 using ToeicSpace.Classroom.Application.DTOs.ClassroomMaterials;
-using ToeicSpace.Classroom.Application.Features.ClassroomMaterials;
+using ToeicSpace.Classroom.Application.Features.ClassroomMaterials.Commands.CreateClassroomMaterial;
+using ToeicSpace.Classroom.Application.Features.ClassroomMaterials.Commands.DeleteClassroomMaterial;
+using ToeicSpace.Classroom.Application.Features.ClassroomMaterials.Commands.EditClassroomMaterial;
+using ToeicSpace.Classroom.Application.Features.ClassroomMaterials.Commands.SetClassroomMaterialStatus;
+using ToeicSpace.Classroom.Application.Features.ClassroomMaterials.Commands.UpdateClassroomMaterial;
+using ToeicSpace.Classroom.Application.Features.ClassroomMaterials.Commands.UploadClassroomMaterial;
+using ToeicSpace.Classroom.Application.Features.ClassroomMaterials.Queries.GetClassroomMaterial;
+using ToeicSpace.Classroom.Application.Features.ClassroomMaterials.Queries.GetClassroomMaterialDownloadUrl;
+using ToeicSpace.Classroom.Application.Features.ClassroomMaterials.Queries.ListClassroomMaterials;
+using ToeicSpace.Classroom.Application.Models.ClassroomMaterials;
 using ToeicSpace.Classroom.Domain.Exceptions;
 
 namespace ToeicSpace.Classroom.API.Controllers;

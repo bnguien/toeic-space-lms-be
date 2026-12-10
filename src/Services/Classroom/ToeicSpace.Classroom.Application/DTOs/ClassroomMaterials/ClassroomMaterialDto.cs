@@ -23,11 +23,3 @@ public sealed record ClassroomMaterialDto(
             material.Kind, material.FileName, material.ContentType, material.SizeBytes, material.ExternalUrl,
             material.Status, material.CreatedAt, material.UpdatedAt, accessUrl);
 }
-
-public sealed record ClassroomMaterialUploadDto(
-    string ObjectKey,
-    string FileName,
-    string ContentType,
-    long SizeBytes);
-
-public sealed record ClassroomMaterialDownloadDto(string DownloadUrl);

@@ -1,9 +1,9 @@
-using ToeicSpace.Classroom.Application.DTOs.ClassroomMaterials;
+using ToeicSpace.Classroom.Application.Models.ClassroomMaterials;
 using ToeicSpace.Classroom.Application.Interfaces.Repositories;
 using ToeicSpace.Classroom.Domain.Entities;
 using ToeicSpace.Classroom.Domain.Exceptions;
 
-namespace ToeicSpace.Classroom.Application.Features.ClassroomMaterials;
+namespace ToeicSpace.Classroom.Application.Services.ClassroomMaterials;
 
 internal static class ClassroomMaterialRules
 {
@@ -101,11 +101,17 @@ internal static class ClassroomMaterialRules
             throw new ClassRuleException("invalid_material_link", "Provide a valid HTTP or HTTPS URL.");
     }
 
-    public static ClassroomMaterialDto ToDto(
-        ClassroomMaterial material,
-        string? accessUrl = null) =>
-        ClassroomMaterialDto.From(material, accessUrl);
+    public static async Task<ClassroomMaterial> FindAsync(
+        IClassroomMaterialRepository materials, Guid classId, Guid id, CancellationToken ct) =>
+        await materials.GetAsync(classId, id, ct) ?? throw ClassRuleException.NotFound();
 
     public static ClassRuleException Forbidden() =>
         new("forbidden_material", "You do not have access to this classroom material.", 403);
+
+    public static void EnsurePublishedAccess(
+        ClassroomMaterial item, ClassroomMaterialActor actor)
+    {
+        if (!actor.IsAdmin && !actor.IsTeacher && item.Status != "Published")
+            throw Forbidden();
+    }
 }

@@ -582,6 +582,8 @@ services:
           condition: service_healthy
         messagebroker:
           condition: service_healthy
+        redis:
+          condition: service_healthy
       networks:
         - backend-network
 

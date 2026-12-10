@@ -6,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using ToeicSpace.BuildingBlocks.Security.Jwt;
 using ToeicSpace.BuildingBlocks.Storage.Abstractions;
 using ToeicSpace.Classroom.API.Controllers;
-using ToeicSpace.Classroom.Application.Features.ClassroomMaterials;
+using ToeicSpace.Classroom.Application.Features.ClassroomMaterials.Queries.ListClassroomMaterials;
 using ToeicSpace.Classroom.Application.Interfaces;
 using ToeicSpace.Classroom.Application.Interfaces.Repositories;
 using ToeicSpace.Classroom.Domain.Entities;
