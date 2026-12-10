@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
+using ToeicSpace.Assessment.API.Contracts;
 using ToeicSpace.Assessment.API.Security;
-using ToeicSpace.Assessment.Application.Gradebook;
+using ToeicSpace.Assessment.Application.Features.Gradebook.Queries.GetGradebookAttempts;
 
 namespace ToeicSpace.Assessment.API.Controllers;
 
@@ -18,5 +19,7 @@ public sealed class InternalGradebookController(ISender sender) : ControllerBase
     [HttpPost("attempts")]
     public async Task<IActionResult> Attempts(
         [FromBody] GradebookAttemptsRequest request, CancellationToken cancellationToken)
-        => Ok(await sender.Send(new GetGradebookAttemptsQuery(request), cancellationToken));
+        => Ok(await sender.Send(
+            new GetGradebookAttemptsQuery(request.UserIds, request.Sources, request.From, request.To),
+            cancellationToken));
 }

@@ -16,7 +16,6 @@ public static class DependencyInjection
         services.AddScoped<StudentEligibilityService>();
         services.AddScoped<ClassActivationService>();
         services.AddScoped<ClassRestorationService>();
-        services.AddScoped<Gradebook.GradebookService>();
         return services;
     }
 }

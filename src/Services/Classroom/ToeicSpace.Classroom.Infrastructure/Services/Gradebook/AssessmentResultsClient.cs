@@ -2,17 +2,11 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Logging;
-using ToeicSpace.Classroom.Application.Gradebook;
+using ToeicSpace.Classroom.Application.DTOs.Gradebook;
+using ToeicSpace.Classroom.Application.Interfaces.Services;
 using ToeicSpace.Classroom.Domain.Exceptions;
 
-namespace ToeicSpace.Classroom.Infrastructure.Gradebook;
-
-public sealed class AssessmentResultsOptions
-{
-    public const string SectionName = "Assessment";
-    public string? BaseUrl { get; set; }
-    public string? InternalApiKey { get; set; }
-}
+namespace ToeicSpace.Classroom.Infrastructure.Services.Gradebook;
 
 /// <summary>Calls Assessment's internal endpoint. Failures surface as 503 so the UI never shows silently wrong numbers.</summary>
 public sealed class AssessmentResultsClient(

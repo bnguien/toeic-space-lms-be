@@ -1,4 +1,7 @@
-namespace ToeicSpace.Classroom.Application.Gradebook;
+using ToeicSpace.Classroom.Application.DTOs.Gradebook;
+using ToeicSpace.Classroom.Domain.Enums;
+
+namespace ToeicSpace.Classroom.Application.Features.Gradebook;
 
 /// <summary>Pure aggregation rules for the gradebook. No I/O, so every rule is unit-testable.</summary>
 public static class GradebookCalculator

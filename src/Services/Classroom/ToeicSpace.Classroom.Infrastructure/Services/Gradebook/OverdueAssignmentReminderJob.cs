@@ -2,13 +2,15 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using ToeicSpace.BuildingBlocks.Messaging.Events;
 using ToeicSpace.BuildingBlocks.Persistence;
-using ToeicSpace.Classroom.Application.Gradebook;
+using ToeicSpace.Classroom.Application.DTOs.Gradebook;
+using ToeicSpace.Classroom.Application.Features.Gradebook;
+using ToeicSpace.Classroom.Application.Interfaces.Services;
 using ToeicSpace.Classroom.Domain.Entities;
 using ToeicSpace.Classroom.Domain.Enums;
 using ToeicSpace.Classroom.Domain.Exceptions;
 using ToeicSpace.Classroom.Infrastructure.Persistence;
 
-namespace ToeicSpace.Classroom.Infrastructure.Gradebook;
+namespace ToeicSpace.Classroom.Infrastructure.Services.Gradebook;
 
 /// <summary>
 /// Scans active classes for overdue assignments and queues a single <see cref="LmsActivity.AssignmentOverdue"/>
@@ -27,7 +29,7 @@ public sealed class OverdueAssignmentReminderJob(
         var classes = await db.Classes.AsNoTracking()
             .Where(x => x.Status == ClassStatus.Active)
             .OrderBy(x => x.Id)
-            .Take(GradebookService.ReportMaxClasses)
+            .Take(GradebookQueryOptions.ReportMaxClasses)
             .Select(x => new { x.Id, x.Name })
             .ToListAsync(ct);
 

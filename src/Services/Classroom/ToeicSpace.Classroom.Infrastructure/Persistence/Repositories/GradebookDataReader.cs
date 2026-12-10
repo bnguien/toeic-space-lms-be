@@ -1,11 +1,12 @@
 using Microsoft.EntityFrameworkCore;
-using ToeicSpace.Classroom.Application.Gradebook;
+using ToeicSpace.Classroom.Application.DTOs.Gradebook;
+using ToeicSpace.Classroom.Application.Interfaces.Repositories;
 using ToeicSpace.Classroom.Domain.Entities;
 using ToeicSpace.Classroom.Domain.Enums;
 
-namespace ToeicSpace.Classroom.Infrastructure.Gradebook;
+namespace ToeicSpace.Classroom.Infrastructure.Persistence.Repositories;
 
-public sealed class GradebookDataReader(Persistence.ClassroomDbContext db, TimeProvider clock) : IGradebookDataReader
+public sealed class GradebookDataReader(ClassroomDbContext db, TimeProvider clock) : IGradebookDataReader
 {
     private async Task<Dictionary<Guid, string>> TeacherNamesAsync(IReadOnlyCollection<Guid> classIds, CancellationToken ct) =>
         (await (from i in db.ClassInstructors.AsNoTracking()
@@ -98,8 +99,11 @@ public sealed class GradebookDataReader(Persistence.ClassroomDbContext db, TimeP
         if (published && existing is null)
             db.GradebookPublications.Add(new()
             {
-                ClassId = classId, AssignmentId = assignmentId, PublishedBy = actorId,
-                PublishedAt = clock.GetUtcNow().UtcDateTime, AssignmentTitle = assignmentTitle
+                ClassId = classId,
+                AssignmentId = assignmentId,
+                PublishedBy = actorId,
+                PublishedAt = clock.GetUtcNow().UtcDateTime,
+                AssignmentTitle = assignmentTitle
             });
         else if (!published && existing is not null)
         {

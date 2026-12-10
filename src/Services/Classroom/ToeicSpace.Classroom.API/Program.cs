@@ -68,7 +68,7 @@ app.Services.GetRequiredService<Hangfire.IRecurringJobManager>().AddOrUpdate<
     "classroom-google-meet-reconcile", x => x.ScanAsync(CancellationToken.None), "*/1 * * * *");
 var classroomTimeZone = app.Services.GetRequiredService<TimeZoneInfo>();
 app.Services.GetRequiredService<Hangfire.IRecurringJobManager>().AddOrUpdate<
-    ToeicSpace.Classroom.Infrastructure.Gradebook.OverdueAssignmentReminderJob>(
+    ToeicSpace.Classroom.Infrastructure.Services.Gradebook.OverdueAssignmentReminderJob>(
     "classroom-gradebook-overdue-reminders",
     x => x.ScanAsync(CancellationToken.None),
     "0 8 * * *",

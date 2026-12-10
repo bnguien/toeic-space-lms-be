@@ -17,8 +17,7 @@ using ToeicSpace.Classroom.Infrastructure.Persistence.Seeding;
 using ToeicSpace.Classroom.Application.Features.GoogleMeet;
 using ToeicSpace.Classroom.Infrastructure.Services.GoogleMeet;
 using ToeicSpace.Classroom.Infrastructure.Services.StudentWorkspace;
-using ToeicSpace.Classroom.Application.Gradebook;
-using ToeicSpace.Classroom.Infrastructure.Gradebook;
+using ToeicSpace.Classroom.Infrastructure.Services.Gradebook;
 using Hangfire;
 using Hangfire.MySql;
 

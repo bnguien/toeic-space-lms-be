@@ -1,7 +1,9 @@
 using ClosedXML.Excel;
-using ToeicSpace.Classroom.Application.Gradebook;
+using ToeicSpace.Classroom.Application.DTOs.Gradebook;
+using ToeicSpace.Classroom.Application.Interfaces.Services;
+using ToeicSpace.Classroom.Domain.Enums;
 
-namespace ToeicSpace.Classroom.Infrastructure.Gradebook;
+namespace ToeicSpace.Classroom.Infrastructure.Services.Gradebook;
 
 public sealed class GradebookExporter : IGradebookExporter
 {

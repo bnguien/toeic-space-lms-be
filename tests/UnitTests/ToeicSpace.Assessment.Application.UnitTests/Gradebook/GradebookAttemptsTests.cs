@@ -7,7 +7,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using ToeicSpace.Assessment.API.Security;
-using ToeicSpace.Assessment.Application.Gradebook;
+using ToeicSpace.Assessment.Application.DTOs.Gradebook;
+using ToeicSpace.Assessment.Application.Features.Gradebook.Queries.GetGradebookAttempts;
 using ToeicSpace.Assessment.Domain.Entities;
 using ToeicSpace.Assessment.Domain.Enums;
 using ToeicSpace.Assessment.Infrastructure.Persistence;
@@ -106,13 +107,13 @@ public sealed class GetGradebookAttemptsTests
         };
 
     private static async Task<IReadOnlyList<GradebookAttemptDto>> Run(
-        GradebookAttemptsRequest request, params ToeicAttempt[] attempts)
+        GetGradebookAttemptsQuery query, params ToeicAttempt[] attempts)
     {
         await using var db = new AssessmentDbContext(new DbContextOptionsBuilder<AssessmentDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
         db.ToeicAttempts.AddRange(attempts);
         await db.SaveChangesAsync();
-        return await new GetGradebookAttemptsHandler(db).Handle(new GetGradebookAttemptsQuery(request), default);
+        return await new GetGradebookAttemptsHandler(db).Handle(query, default);
     }
 
     private static readonly DateTime Day = new(2026, 11, 10, 8, 0, 0, DateTimeKind.Utc);
@@ -146,8 +147,8 @@ public sealed class GetGradebookAttemptsTests
     [Fact]
     public async Task Time_window_filters_by_start_time()
     {
-        var request = new GradebookAttemptsRequest([Alice], [new(GradebookSourceKind.Test, Test1)], Day, Day.AddDays(1));
-        var result = await Run(request,
+        var query = new GetGradebookAttemptsQuery([Alice], [new(GradebookSourceKind.Test, Test1)], Day, Day.AddDays(1));
+        var result = await Run(query,
             Attempt(Alice, Test1, null, AttemptStatus.Completed, Day.AddDays(-1)),
             Attempt(Alice, Test1, null, AttemptStatus.Completed, Day.AddHours(12)),
             Attempt(Alice, Test1, null, AttemptStatus.Completed, Day.AddDays(2)));
@@ -159,7 +160,7 @@ public sealed class GetGradebookAttemptsTests
     {
         var validator = new GetGradebookAttemptsValidator();
         GetGradebookAttemptsQuery Q(Guid[] users, GradebookSourceRef[] sources, DateTime? from = null, DateTime? to = null) =>
-            new(new(users, sources, from, to));
+            new(users, sources, from, to);
         var one = new GradebookSourceRef(GradebookSourceKind.Test, Test1);
 
         Assert.True(validator.Validate(Q([Alice], [one])).IsValid);

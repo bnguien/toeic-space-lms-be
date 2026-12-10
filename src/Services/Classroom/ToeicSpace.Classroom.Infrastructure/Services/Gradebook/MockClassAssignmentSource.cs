@@ -1,7 +1,8 @@
 using Microsoft.Extensions.Configuration;
-using ToeicSpace.Classroom.Application.Gradebook;
+using ToeicSpace.Classroom.Application.DTOs.Gradebook;
+using ToeicSpace.Classroom.Application.Interfaces.Services;
 
-namespace ToeicSpace.Classroom.Infrastructure.Gradebook;
+namespace ToeicSpace.Classroom.Infrastructure.Services.Gradebook;
 
 /// <summary>
 /// Stand-in for the Class Assignments feature (owned by another team). Reads <c>Gradebook:MockAssignments</c>;
@@ -10,22 +11,9 @@ namespace ToeicSpace.Classroom.Infrastructure.Gradebook;
 /// </summary>
 public sealed class MockClassAssignmentSource(IConfiguration configuration) : IClassAssignmentSource
 {
-    public sealed class Entry
-    {
-        public Guid Id { get; set; }
-        /// <summary>Null applies the assignment to every class (handy for demos).</summary>
-        public Guid? ClassId { get; set; }
-        public string Title { get; set; } = string.Empty;
-        public AssignmentKind Kind { get; set; } = AssignmentKind.Test;
-        public Guid SourceId { get; set; }
-        public DateTime AvailableFrom { get; set; } = DateTime.UtcNow.Date.AddDays(-30);
-        public DateTime? DueAt { get; set; }
-        public bool RequiresPublication { get; set; }
-    }
-
     public Task<IReadOnlyList<ClassAssignmentRef>> GetAssignmentsAsync(Guid classId, CancellationToken ct)
     {
-        var entries = configuration.GetSection("Gradebook:MockAssignments").Get<List<Entry>>() ?? [];
+        var entries = configuration.GetSection("Gradebook:MockAssignments").Get<List<MockClassAssignmentEntry>>() ?? [];
         IReadOnlyList<ClassAssignmentRef> result = [.. entries
             .Where(e => e.Id != Guid.Empty && e.SourceId != Guid.Empty && (e.ClassId is null || e.ClassId == classId))
             .OrderBy(e => e.DueAt ?? DateTime.MaxValue).ThenBy(e => e.Title)

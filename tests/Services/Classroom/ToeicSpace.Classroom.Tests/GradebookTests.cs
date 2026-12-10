@@ -1,11 +1,22 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
-using ToeicSpace.Classroom.Application.Gradebook;
+using ToeicSpace.Classroom.Application.DTOs.Gradebook;
+using ToeicSpace.Classroom.Application.Features.Gradebook;
+using ToeicSpace.Classroom.Application.Features.Gradebook.Commands.SetAssignmentPublication;
+using ToeicSpace.Classroom.Application.Features.Gradebook.Queries.ExportAdminClassReport;
+using ToeicSpace.Classroom.Application.Features.Gradebook.Queries.ExportClassGradebook;
+using ToeicSpace.Classroom.Application.Features.Gradebook.Queries.GetAdminClassReport;
+using ToeicSpace.Classroom.Application.Features.Gradebook.Queries.GetClassGradebook;
+using ToeicSpace.Classroom.Application.Features.Gradebook.Queries.GetMyClassResults;
+using ToeicSpace.Classroom.Application.Features.Gradebook.Queries.GetStudentProgress;
+using ToeicSpace.Classroom.Application.Interfaces.Repositories;
+using ToeicSpace.Classroom.Application.Interfaces.Services;
 using ToeicSpace.Classroom.Domain.Entities;
 using ToeicSpace.Classroom.Domain.Enums;
 using ToeicSpace.Classroom.Domain.Exceptions;
-using ToeicSpace.Classroom.Infrastructure.Gradebook;
 using ToeicSpace.Classroom.Infrastructure.Persistence;
+using ToeicSpace.Classroom.Infrastructure.Persistence.Repositories;
+using ToeicSpace.Classroom.Infrastructure.Services.Gradebook;
 using Xunit;
 
 namespace ToeicSpace.Classroom.Tests;
@@ -162,11 +173,53 @@ public sealed class GradebookCalculatorTests
     }
 }
 
-public sealed class GradebookServiceTests
+public sealed class GradebookFeatureTests
 {
     private static readonly DateTime Now = new(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
 
     private sealed class FixedClock : TimeProvider { public override DateTimeOffset GetUtcNow() => Now; }
+
+    private sealed class FeatureRunner(
+        IGradebookDataReader reader,
+        IClassAssignmentSource assignments,
+        IAssessmentResultsClient assessment,
+        IGradebookExporter exporter,
+        TimeProvider clock)
+    {
+        public Task<GradebookDto> GetGradebookAsync(
+            Guid classId, Guid actor, string role, GradebookQueryOptions options, CancellationToken ct) =>
+            new GetClassGradebookHandler(reader, assignments, assessment, clock)
+                .Handle(new GetClassGradebookQuery(classId, actor, role, options), ct);
+
+        public Task<byte[]> ExportGradebookAsync(
+            Guid classId, Guid actor, string role, GradebookQueryOptions options, CancellationToken ct) =>
+            new ExportClassGradebookHandler(reader, assignments, assessment, exporter, clock)
+                .Handle(new ExportClassGradebookQuery(classId, actor, role, options), ct);
+
+        public Task<StudentProgressDto> GetStudentProgressAsync(
+            Guid classId, Guid studentId, Guid actor, string role, CancellationToken ct) =>
+            new GetStudentProgressHandler(reader, assignments, assessment, clock)
+                .Handle(new GetStudentProgressQuery(classId, studentId, actor, role), ct);
+
+        public Task<StudentProgressDto> GetMyResultsAsync(Guid classId, Guid studentId, CancellationToken ct) =>
+            new GetMyClassResultsHandler(reader, assignments, assessment, clock)
+                .Handle(new GetMyClassResultsQuery(classId, studentId), ct);
+
+        public Task SetPublicationAsync(
+            Guid classId, Guid assignmentId, Guid actor, string role, bool published, CancellationToken ct) =>
+            new SetAssignmentPublicationHandler(reader, assignments)
+                .Handle(new SetAssignmentPublicationCommand(classId, assignmentId, actor, role, published), ct);
+
+        public Task<ClassReportDto> GetReportAsync(
+            string? search, ClassStatus? status, string? sort, bool descending, int page, int pageSize, CancellationToken ct) =>
+            new GetAdminClassReportHandler(reader, assignments, assessment, clock)
+                .Handle(new GetAdminClassReportQuery(search, status, sort, descending, page, pageSize), ct);
+
+        public Task<byte[]> ExportReportAsync(
+            string? search, ClassStatus? status, string? sort, bool descending, CancellationToken ct) =>
+            new ExportAdminClassReportHandler(reader, assignments, assessment, exporter, clock)
+                .Handle(new ExportAdminClassReportQuery(search, status, sort, descending), ct);
+    }
 
     private sealed class FakeAssignments(params ClassAssignmentRef[] items) : IClassAssignmentSource
     {
@@ -205,7 +258,7 @@ public sealed class GradebookServiceTests
         public ClassAssignmentRef Exam = null!;
         public FakeAssessment Assessment = null!;
 
-        public async Task<GradebookService> BuildAsync(params AssessmentAttempt[] attempts)
+        public async Task<FeatureRunner> BuildAsync(params AssessmentAttempt[] attempts)
         {
             Practice = new(Guid.NewGuid(), Cls.Id, "Practice 1", AssignmentKind.PracticeSet, SetId, Now.AddDays(-20), Now.AddDays(-5), false);
             Exam = new(Guid.NewGuid(), Cls.Id, "Mock exam", AssignmentKind.Test, TestId, Now.AddDays(-20), Now.AddDays(3), true);
@@ -228,7 +281,7 @@ public sealed class GradebookServiceTests
             await Db.SaveChangesAsync();
 
             Assessment = new FakeAssessment(attempts);
-            return new GradebookService(new GradebookDataReader(Db, new FixedClock()),
+            return new FeatureRunner(new GradebookDataReader(Db, new FixedClock()),
                 new FakeAssignments(Practice, Exam), Assessment, new GradebookExporter(), new FixedClock());
         }
 
@@ -386,6 +439,13 @@ public sealed class GradebookServiceTests
     {
         var w = new World();
         var service = await w.BuildAsync();
+        var queryValidator = new GetClassGradebookValidator();
+        Assert.False(queryValidator.Validate(new GetClassGradebookQuery(w.Cls.Id, w.Teacher, "Teacher", new(Sort: "password"))).IsValid);
+        Assert.False(queryValidator.Validate(new GetClassGradebookQuery(w.Cls.Id, w.Teacher, "Teacher", new(Filter: "x"))).IsValid);
+        Assert.True(queryValidator.Validate(new GetClassGradebookQuery(w.Cls.Id, w.Teacher, "Teacher", new())).IsValid);
+        var exportValidator = new ExportClassGradebookValidator();
+        Assert.False(exportValidator.Validate(new ExportClassGradebookQuery(w.Cls.Id, w.Teacher, "Teacher", new(Sort: "password"))).IsValid);
+
         await Assert.ThrowsAsync<ClassRuleException>(() =>
             service.GetGradebookAsync(w.Cls.Id, w.Teacher, "Teacher", new(Sort: "password"), default));
         await Assert.ThrowsAsync<ClassRuleException>(() =>
