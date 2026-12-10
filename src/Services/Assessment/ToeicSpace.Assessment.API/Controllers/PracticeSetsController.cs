@@ -4,10 +4,12 @@ using ToeicSpace.Assessment.API.Security;
 using ToeicSpace.Assessment.Application.DTOs.PracticeSets;
 using ToeicSpace.Assessment.Application.Features.PracticeSets.Commands.CreatePracticeSet;
 using ToeicSpace.Assessment.Application.Features.PracticeSets.Commands.DeletePracticeSet;
+using ToeicSpace.Assessment.Application.Features.PracticeSets.Commands.DrawPracticeSet;
 using ToeicSpace.Assessment.Application.Features.PracticeSets.Commands.ReplacePracticeSetItems;
 using ToeicSpace.Assessment.Application.Features.PracticeSets.Commands.UpdatePracticeSet;
 using ToeicSpace.Assessment.Application.Features.PracticeSets.Commands.UpdatePracticeSetStatus;
 using ToeicSpace.Assessment.Application.Features.PracticeSets.Queries.GetPracticeSetById;
+using ToeicSpace.Assessment.Application.Features.PracticeSets.Queries.GetPracticePool;
 using ToeicSpace.Assessment.Application.Features.PracticeSets.Queries.GetPracticeSetContent;
 using ToeicSpace.Assessment.Application.Features.PracticeSets.Queries.GetPracticeSets;
 
@@ -85,6 +87,43 @@ public sealed class PracticeSetsController : ControllerBase
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Create(
         [FromBody] CreatePracticeSetCommand command,
+        CancellationToken cancellationToken)
+    {
+        var result = await _mediator.Send(command, cancellationToken);
+
+        return CreatedAtAction(nameof(GetById), new { id = result.Id }, result);
+    }
+
+    [HttpPost("pool")]
+    [Authorize(Policy = AuthorizationPolicies.ContentManager)]
+    [SwaggerOperation(
+        Summary = "Count drawable questions",
+        Description = "Read-only. Active questions of a part that can still be drawn, per level, leaving out the " +
+                      "questions of excludeSetIds (POST because a class can exclude hundreds of sets).")]
+    [ProducesResponseType(typeof(PracticePoolDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> GetPool(
+        [FromBody] GetPracticePoolQuery query,
+        CancellationToken cancellationToken)
+    {
+        var result = await _mediator.Send(query, cancellationToken);
+
+        return Ok(result);
+    }
+
+    [HttpPost("draws")]
+    [Authorize(Policy = AuthorizationPolicies.ContentManager)]
+    [SwaggerOperation(
+        Summary = "Draw a class practice set",
+        Description = "Creates a published, read-only set of random questions of a part (whole passage groups), " +
+                      "skipping the questions of excludeSetIds. 409 practice_pool_short when too few remain.")]
+    [ProducesResponseType(typeof(PracticeSetDetailDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Draw(
+        [FromBody] DrawPracticeSetCommand command,
         CancellationToken cancellationToken)
     {
         var result = await _mediator.Send(command, cancellationToken);

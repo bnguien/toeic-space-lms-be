@@ -15,6 +15,8 @@ using ToeicSpace.Classroom.Application.Features.Classes.Commands.RestoreDeletedC
 using ToeicSpace.Classroom.Application.Features.Classes.Commands.RestoreArchivedClass;
 using ToeicSpace.Classroom.Application.Features.Classes.Commands.UnassignTeacher;
 using ToeicSpace.Classroom.Application.Features.Classes.Commands.UpdateClass;
+using ToeicSpace.Classroom.Application.Features.Classes.Commands.UpdateClassInfo;
+using ToeicSpace.Classroom.Application.Features.Classes.Commands.SetClassPaused;
 using ToeicSpace.Classroom.Application.Features.Classes.Queries.GetClassById;
 using ToeicSpace.Classroom.Application.Features.Classes.Queries.GetClasses;
 using ToeicSpace.Classroom.Application.Features.Classes.Queries.GetDeletedClasses;
@@ -74,6 +76,24 @@ public sealed class ClassesController(ISender sender) : ControllerBase
         command.AdminId = UserId;
         return sender.Send(command, ct);
     }
+
+    /// <summary>Name and description, by an Admin or the class's current teacher.</summary>
+    [HttpPatch("{id:guid}/info")]
+    public Task<ClassDetailDto> UpdateInfo(Guid id, UpdateClassInfoCommand command, CancellationToken ct)
+    {
+        command.ClassId = id;
+        command.ActorId = UserId;
+        command.IsAdmin = IsAdmin;
+        return sender.Send(command, ct);
+    }
+
+    [HttpPost("{id:guid}/pause")]
+    public Task<ClassDetailDto> Pause(Guid id, CancellationToken ct) =>
+        sender.Send(new SetClassPausedCommand(id, UserId, IsAdmin, true), ct);
+
+    [HttpPost("{id:guid}/resume")]
+    public Task<ClassDetailDto> Resume(Guid id, CancellationToken ct) =>
+        sender.Send(new SetClassPausedCommand(id, UserId, IsAdmin, false), ct);
 
     [HttpPatch("{id:guid}/status"), Authorize(Policy = "Admin")]
     public Task<ClassDetailDto> Status(Guid id, ChangeClassStatusCommand command, CancellationToken ct)

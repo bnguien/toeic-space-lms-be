@@ -20,5 +20,12 @@ public static class PracticeSetAuthorization
         {
             throw AppException.Forbidden("Teachers can only manage practice sets they created.");
         }
+
+        // Students may already practise a class draw; it is fixed once drawn.
+        if (practiceSet.Kind == PracticeSetKind.Assignment)
+        {
+            throw AppException.Conflict("A practice set drawn for a class cannot be changed.",
+                ErrorCodes.PracticeSetReadOnly);
+        }
     }
 }

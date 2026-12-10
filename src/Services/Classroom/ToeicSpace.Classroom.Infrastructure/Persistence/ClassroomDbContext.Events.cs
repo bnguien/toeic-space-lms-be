@@ -88,6 +88,11 @@ public sealed partial class ClassroomDbContext
                         await Add(LmsActivity.ClassStarted, c.Id, c.Id);
                     if (c.Status == ClassStatus.Completed && Equals(entry.Property(nameof(c.Status)).OriginalValue, ClassStatus.Active))
                         await Add(LmsActivity.ClassCompleted, c.Id, c.Id);
+                    // Students only: the teacher is the one pausing or resuming.
+                    if (c.Status == ClassStatus.Paused)
+                        await Add(LmsActivity.ClassPaused, c.Id, c.Id, includeClassTeacher: false);
+                    if (c.Status == ClassStatus.Active && Equals(entry.Property(nameof(c.Status)).OriginalValue, ClassStatus.Paused))
+                        await Add(LmsActivity.ClassResumed, c.Id, c.Id, includeClassTeacher: false);
                     break;
                 case Class c when Changed(nameof(c.Name)) || Changed(nameof(c.StartDate)) ||
                     Changed(nameof(c.EndDate)) || Changed(nameof(c.DefaultRoomId)):
@@ -109,6 +114,12 @@ public sealed partial class ClassroomDbContext
                     if (audit.PreviousStatus != null || audit.NewStatus == AttendanceStatus.Absent)
                         events.Add(new(audit.PreviousStatus == null ? LmsActivity.AttendanceAbsent : LmsActivity.AttendanceAdjusted,
                             [audit.StudentId], audit.ClassSessionId, ""));
+                    break;
+                case ClassAssignment assignment when assignment.Status == AssignmentStatus.Published &&
+                    (added || Changed(nameof(assignment.Status))):
+                    // Related id is the class: the notice opens the class workspace on its assignments tab.
+                    await Add(LmsActivity.AssignmentPublished, assignment.ClassId, assignment.ClassId,
+                        includeClassTeacher: false);
                     break;
                 case SessionMeetProvisioning meet when Changed(nameof(meet.MeetingUrl)) || (added && meet.MeetingUrl != null):
                     var lesson = await ClassSessions.AsNoTracking().SingleAsync(x => x.Id == meet.ClassSessionId, ct);

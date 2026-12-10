@@ -82,7 +82,7 @@ public sealed class AnalyticsValidationTests
         Assert.Contains("Active, Withdrawn",
             Assert.Single(ErrorsFor(new QueryAnalyticsQuery("class_enrollment", Status: "completed"), "status")));
         // Soft-deleted classes never count, so Deleted is not offered.
-        Assert.Contains("Draft, Active, Completed, Archived",
+        Assert.Contains("Draft, Active, Paused, Completed, Archived",
             Assert.Single(ErrorsFor(new QueryAnalyticsQuery("class_count", Status: "Deleted"), "status")));
     }
 
