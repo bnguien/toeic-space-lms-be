@@ -17,6 +17,7 @@ public sealed partial class ClassroomDbContext(DbContextOptions<ClassroomDbConte
     public DbSet<ClassSchedule> ClassSchedules => Set<ClassSchedule>();
     public DbSet<ClassScheduleAudit> ClassScheduleAudits => Set<ClassScheduleAudit>();
     public DbSet<ClassSession> ClassSessions => Set<ClassSession>();
+    public DbSet<ClassroomMaterial> ClassroomMaterials => Set<ClassroomMaterial>();
     public DbSet<ClassSessionAudit> ClassSessionAudits => Set<ClassSessionAudit>();
     public DbSet<SchedulingResource> SchedulingResources => Set<SchedulingResource>();
     public DbSet<TeacherGoogleConnection> TeacherGoogleConnections => Set<TeacherGoogleConnection>();

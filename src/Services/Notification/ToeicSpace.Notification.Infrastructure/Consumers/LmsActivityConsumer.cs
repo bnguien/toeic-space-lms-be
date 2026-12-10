@@ -40,6 +40,8 @@ public sealed class LmsActivityConsumer(ISender sender) : IConsumer<LmsActivityI
             LmsActivity.TuitionWaived => ("Payment", "Bạn được miễn giảm học phí"),
             LmsActivity.ReconciliationRequired => ("Payment", "Có giao dịch cần đối soát"),
             LmsActivity.GrammarCommentReplied => ("Content", "Có người trả lời bình luận Grammar của bạn"),
+            LmsActivity.ClassroomMaterialAdded => ("Classroom", "Giáo viên đã thêm học liệu mới"),
+            LmsActivity.ClassroomMaterialPublished => ("Classroom", "Học liệu đã được công bố"),
             LmsActivity.AssignmentPublished => ("Classroom", "Lớp có bài tập mới"),
             LmsActivity.ClassPaused => ("Classroom", "Lớp học tạm ngưng"),
             LmsActivity.ClassResumed => ("Classroom", "Lớp học đã hoạt động lại"),

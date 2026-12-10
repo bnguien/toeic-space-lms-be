@@ -31,6 +31,8 @@ public enum LmsActivity
     TuitionWaived,
     ReconciliationRequired,
     GrammarCommentReplied,
+    ClassroomMaterialAdded,
+    ClassroomMaterialPublished,
     AssignmentPublished,
     ClassPaused,
     ClassResumed,

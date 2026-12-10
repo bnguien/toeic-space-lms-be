@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../ToeicSpace.Classroom.Domain/ToeicSpace.Classroom.Domain.csproj"/>
+    <ProjectReference Include="../../../BuildingBlocks/ToeicSpace.BuildingBlocks.Storage/ToeicSpace.BuildingBlocks.Storage.csproj"/>
     <PackageReference Include="FluentValidation" Version="12.1.1"/>
     <PackageReference Include="FluentValidation.DependencyInjectionExtensions" Version="12.1.1"/>
     <PackageReference Include="MediatR" Version="14.2.0"/>
