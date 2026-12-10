@@ -43,6 +43,8 @@ public sealed class LmsActivityConsumer(ISender sender) : IConsumer<LmsActivityI
             LmsActivity.GradePublished => ("Classroom", "Điểm bài tập đã được công bố"),
             LmsActivity.GradeUnpublished => ("Classroom", "Điểm bài tập đã được gỡ công bố"),
             LmsActivity.AssignmentOverdue => ("Classroom", "Bạn có bài tập quá hạn"),
+            LmsActivity.ClassroomMaterialAdded => ("Classroom", "Giáo viên đã thêm học liệu mới"),
+            LmsActivity.ClassroomMaterialPublished => ("Classroom", "Học liệu đã được công bố"),
             LmsActivity.AssignmentPublished => ("Classroom", "Lớp có bài tập mới"),
             LmsActivity.ClassPaused => ("Classroom", "Lớp học tạm ngưng"),
             LmsActivity.ClassResumed => ("Classroom", "Lớp học đã hoạt động lại"),

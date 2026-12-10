@@ -186,7 +186,8 @@ public sealed class ClassAssignmentsTests
         Assert.Equal([first.SourceId], fixture.Catalog.Draws[1]);
 
         await fixture.Send(new GetPracticePoolQuery(fixture.ClassId, 5, [3], fixture.TeacherId, false));
-        Assert.Equal([first.SourceId, second.SourceId], fixture.Catalog.PoolExcluded.Order());
+        var expectedExcluded = new[] { first.SourceId, second.SourceId };
+        Assert.Equal(expectedExcluded.Order(), fixture.Catalog.PoolExcluded.Order());
 
         // Assessment draws 5-200 questions.
         foreach (var count in new[] { 3, 201 })

@@ -137,7 +137,27 @@ public sealed partial class ClassroomDbContext
                     await Add(LmsActivity.GradePublished, pub.ClassId, pub.ClassId, includeClassTeacher: false,
                         extraDetail: string.IsNullOrWhiteSpace(pub.AssignmentTitle) ? null : $"Bài tập: {pub.AssignmentTitle}.");
                     break;
+                case ClassroomMaterial material when added && material.Status == "Published":
+                    await AddMaterialNotice(material);
+                    break;
+                case ClassroomMaterial material when Changed(nameof(material.Status)) && material.Status == "Published":
+                    await AddMaterialNotice(material);
+                    break;
             }
+        }
+        async Task AddMaterialNotice(ClassroomMaterial material)
+        {
+            var students = await ClassEnrollments.Where(x => x.ClassId == material.ClassId &&
+                x.Status == EnrollmentStatus.Active && x.WithdrawnAt == null).Select(x => x.StudentId).ToArrayAsync(ct);
+            var className = Classes.Local.FirstOrDefault(x => x.Id == material.ClassId)?.Name ??
+                await Classes.Where(x => x.Id == material.ClassId).Select(x => x.Name).FirstAsync(ct);
+            var detail = $"Lớp: {className}. Học liệu: {material.Title}";
+            if (students.Length > 0)
+                events.Add(new(LmsActivity.ClassroomMaterialAdded, students, material.Id, detail));
+            var teachers = await ClassInstructors.Where(x => x.ClassId == material.ClassId && x.UnassignedAt == null)
+                .Select(x => x.TeacherId).Distinct().ToArrayAsync(ct);
+            if (teachers.Length > 0)
+                events.Add(new(LmsActivity.ClassroomMaterialPublished, teachers, material.Id, detail));
         }
         return events;
     }

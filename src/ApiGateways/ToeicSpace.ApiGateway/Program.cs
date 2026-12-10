@@ -96,6 +96,20 @@ var app = builder.Build();
 
 app.UseForwardedHeaders();
 
+// Classroom material uploads are streamed through the gateway to R2. Raise the
+// normal small API body limit only for this endpoint.
+app.Use(async (context, next) =>
+{
+    if (HttpMethods.IsPost(context.Request.Method) &&
+        context.Request.Path.Value?.EndsWith("/materials/uploads", StringComparison.OrdinalIgnoreCase) == true &&
+        context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
+    {
+        limit.MaxRequestBodySize = 55_000_000;
+    }
+
+    await next();
+});
+
 if (!app.Environment.IsDevelopment())
 {
     app.UseHsts();

@@ -34,6 +34,8 @@ public enum LmsActivity
     GradePublished,
     GradeUnpublished,
     AssignmentOverdue,
+    ClassroomMaterialAdded,
+    ClassroomMaterialPublished,
     AssignmentPublished,
     ClassPaused,
     ClassResumed,
