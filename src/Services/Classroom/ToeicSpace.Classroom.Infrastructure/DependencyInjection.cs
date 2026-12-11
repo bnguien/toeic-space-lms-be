@@ -18,6 +18,7 @@ using ToeicSpace.Classroom.Application.Features.GoogleMeet;
 using ToeicSpace.Classroom.Infrastructure.Services.GoogleMeet;
 using ToeicSpace.BuildingBlocks.Storage.Extensions;
 using ToeicSpace.Classroom.Infrastructure.Services.StudentWorkspace;
+using ToeicSpace.Classroom.Infrastructure.Services.Gradebook;
 using ToeicSpace.Classroom.Infrastructure.Services.Assessment;
 using Hangfire;
 using Hangfire.MySql;
@@ -64,6 +65,20 @@ public static class DependencyInjection
         services.AddScoped<IEnrollmentImportReader, EnrollmentImportReader>();
         services.AddScoped<IClassroomAnalyticsReader, ClassroomAnalyticsReader>();
         services.AddScoped<IStudentWorkspaceService, StudentWorkspaceService>();
+        services.AddScoped<IGradebookDataReader, GradebookDataReader>();
+        services.AddScoped<IGradebookPublicationRepository, GradebookPublicationRepository>();
+        services.AddScoped<OverdueAssignmentReminderJob>();
+        services.AddSingleton<IGradebookExporter, GradebookExporter>();
+        if (config.GetValue<bool>("Gradebook:UseMockAssignments"))
+            services.AddSingleton<IClassAssignmentSource, MockClassAssignmentSource>();
+        else
+            services.AddScoped<IClassAssignmentSource, ClassroomClassAssignmentSource>();
+        services.AddSingleton(new AssessmentResultsOptions
+        {
+            BaseUrl = config["Assessment:BaseUrl"],
+            InternalApiKey = config["InternalApi:Key"]
+        });
+        services.AddHttpClient<IAssessmentResultsClient, AssessmentResultsClient>(c => c.Timeout = TimeSpan.FromSeconds(15));
         services.AddScoped<IClassAssignmentRepository, ClassAssignmentRepository>();
         services.AddScoped<ITeacherStatsReader, TeacherStatsReader>();
         services.Configure<AssessmentOptions>(config.GetSection(AssessmentOptions.SectionName));

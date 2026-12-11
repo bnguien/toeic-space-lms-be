@@ -289,6 +289,7 @@ services:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT}
       ASPNETCORE_HTTP_PORTS: 8080
       DOTNET_gcServer: "0"
+      InternalApi__Key: ${INTERNAL_API_KEY}
       CloudflareR2__Endpoint: ${R2_ENDPOINT}
       CloudflareR2__AccessKey: ${R2_ACCESS_KEY}
       CloudflareR2__SecretKey: ${R2_SECRET_KEY}
@@ -521,6 +522,7 @@ services:
       Jwt__Audience: ${JWT_AUDIENCE}
       Jwt__PublicKey: ${JWT_PUBLIC_KEY}
       Assessment__BaseUrl: http://assessment-api:8080/
+      InternalApi__Key: ${INTERNAL_API_KEY}
       PracticeApp__BaseUrl: ${PRACTICE_APP_URL:-}
       GoogleMeet__ClientId: ${GOOGLE_MEET_CLIENT_ID}
       GoogleMeet__ClientSecret: ${GOOGLE_MEET_CLIENT_SECRET}

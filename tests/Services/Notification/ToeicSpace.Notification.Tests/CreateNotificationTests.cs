@@ -30,6 +30,25 @@ public sealed class CreateNotificationTests
     }
 
     [Theory]
+    [InlineData(LmsActivity.GradePublished, "Điểm bài tập đã được công bố")]
+    [InlineData(LmsActivity.GradeUnpublished, "Điểm bài tập đã được gỡ công bố")]
+    [InlineData(LmsActivity.AssignmentOverdue, "Bạn có bài tập quá hạn")]
+    public void Gradebook_activities_map_to_classroom_source_with_vietnamese_titles(LmsActivity activity, string expectedTitle)
+    {
+        var classId = Guid.NewGuid();
+        var studentId = Guid.NewGuid();
+        var message = new LmsActivityIntegrationEvent(activity, [studentId], classId, "Lớp: TOEIC 650. Bài tập: Mock Test 1.");
+        var command = LmsActivityConsumer.Map(message);
+
+        Assert.Equal("Classroom", command.Source);
+        Assert.Equal(expectedTitle, command.Title);
+        Assert.Equal($"{expectedTitle}. {message.Detail}", command.Body);
+        Assert.Equal([studentId], command.RecipientIds);
+        Assert.Equal(classId, command.RelatedEntityId);
+        Assert.True(new CreateNotificationValidator().Validate(command).IsValid);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task PersistsEachRecipientBeforeBestEffortDelivery(bool deliveryFails)

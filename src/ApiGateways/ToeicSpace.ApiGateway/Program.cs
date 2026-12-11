@@ -129,6 +129,7 @@ app.UseRateLimiter();
 app.Use(async (context, next) =>
 {
     if (context.Request.Path.StartsWithSegments("/content/api/v1/internal", StringComparison.OrdinalIgnoreCase) ||
+        context.Request.Path.StartsWithSegments("/assessment/api/v1/internal", StringComparison.OrdinalIgnoreCase) ||
         context.Request.Path.StartsWithSegments("/payment/api/v1/internal", StringComparison.OrdinalIgnoreCase))
     {
         context.Response.StatusCode = StatusCodes.Status404NotFound;
