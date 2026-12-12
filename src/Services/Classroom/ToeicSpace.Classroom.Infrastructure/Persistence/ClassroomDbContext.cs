@@ -29,6 +29,10 @@ public sealed partial class ClassroomDbContext(DbContextOptions<ClassroomDbConte
     public DbSet<ClassAssignment> ClassAssignments => Set<ClassAssignment>();
     public DbSet<AssignmentStudentResult> AssignmentStudentResults => Set<AssignmentStudentResult>();
     public DbSet<AssignmentSubmission> AssignmentSubmissions => Set<AssignmentSubmission>();
+    public DbSet<ClassPost> ClassPosts => Set<ClassPost>();
+    public DbSet<ClassPostReply> ClassPostReplies => Set<ClassPostReply>();
+    public DbSet<ClassPostReaction> ClassPostReactions => Set<ClassPostReaction>();
+    public DbSet<ClassPostAttachment> ClassPostAttachments => Set<ClassPostAttachment>();
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         LmsOutboxMessage.Configure(modelBuilder);

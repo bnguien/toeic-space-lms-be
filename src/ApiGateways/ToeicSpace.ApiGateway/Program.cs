@@ -111,7 +111,8 @@ app.Use(async (context, next) =>
             // 500 MiB file plus multipart overhead, matching Classroom.
             limit.MaxRequestBodySize = 501L * 1024 * 1024;
         }
-        else if (path.EndsWith("/materials/uploads", StringComparison.OrdinalIgnoreCase))
+        else if (path.EndsWith("/materials/uploads", StringComparison.OrdinalIgnoreCase) ||
+                 path.EndsWith("/posts/uploads", StringComparison.OrdinalIgnoreCase))
         {
             limit.MaxRequestBodySize = 55_000_000;
         }

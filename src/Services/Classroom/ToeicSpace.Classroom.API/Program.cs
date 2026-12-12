@@ -23,7 +23,11 @@ if (!seedClassroomDemo)
     builder.Services.AddTrustedForwardedHeaders(builder.Configuration);
     builder.Services.AddToeicSpaceJwtAuthentication(builder.Configuration);
     AuthorizationPolicies.Register(builder.Services);
-    builder.Services.AddControllers().AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+    builder.Services.AddControllers(options =>
+    {
+        if (!builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing"))
+            options.Conventions.Add(new PostPreviewConvention());
+    }).AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
     builder.Services.AddEndpointsApiExplorer();
     builder.Services.AddSwaggerGen(options =>
     {
@@ -63,6 +67,10 @@ app.Services.GetRequiredService<Hangfire.IRecurringJobManager>().AddOrUpdate<
 app.Services.GetRequiredService<Hangfire.IRecurringJobManager>().AddOrUpdate<
     ToeicSpace.Classroom.Infrastructure.Services.GoogleMeet.GoogleMeetOperations>(
     "classroom-instant-meet-reconcile", x => x.ReconcileInstantMeetingsAsync(CancellationToken.None), "*/1 * * * *");
+if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing"))
+    app.Services.GetRequiredService<Hangfire.IRecurringJobManager>().AddOrUpdate<
+        ToeicSpace.Classroom.Infrastructure.Services.PostAttachmentCleanupJob>(
+        "classroom-post-attachment-cleanup", x => x.ScanAsync(CancellationToken.None), "*/15 * * * *");
 var classroomTimeZone = app.Services.GetRequiredService<TimeZoneInfo>();
 app.Services.GetRequiredService<Hangfire.IRecurringJobManager>().AddOrUpdate<
     ToeicSpace.Classroom.Infrastructure.Services.Gradebook.OverdueAssignmentReminderJob>(

@@ -37,6 +37,7 @@ public static class DependencyInjection
         services.AddCloudflareR2Storage(config);
         services.AddScoped<IClassRepository, ClassRepository>();
         services.AddScoped<IFacilityRepository, FacilityRepository>();
+        services.AddScoped<IPostRepository, PostRepository>();
         services.AddScoped<IClassroomMaterialRepository, ClassroomMaterialRepository>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<ITeacherReadRepository, TeacherReadRepository>();
