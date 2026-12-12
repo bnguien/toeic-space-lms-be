@@ -1,3 +1,9 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using ToeicSpace.BuildingBlocks.Security.Jwt;
+using ToeicSpace.Classroom.API.Controllers;
+using ToeicSpace.Classroom.Application.Common.Authorization;
 using ToeicSpace.Classroom.Application.Features.Posts.Queries.GetClassPosts;
 using ToeicSpace.Classroom.Application.Features.Posts.Queries.GetPostDetail;
 using ToeicSpace.Classroom.Application.Features.Posts.Commands.CreatePost;
@@ -21,7 +27,6 @@ using Microsoft.Extensions.DependencyInjection;
 using ToeicSpace.BuildingBlocks.Persistence;
 using ToeicSpace.BuildingBlocks.Storage.Abstractions;
 using ToeicSpace.Classroom.Application;
-using ToeicSpace.Classroom.Application.Features.Posts;
 using ToeicSpace.Classroom.Application.Interfaces;
 using ToeicSpace.Classroom.Application.Interfaces.Repositories;
 using ToeicSpace.Classroom.Domain.Entities;
@@ -38,9 +43,9 @@ public sealed class ClassPostsTests : IDisposable
 {
     private readonly ClassroomDbContext db = new(new DbContextOptionsBuilder<ClassroomDbContext>()
         .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
-    private readonly PostActor teacher = new(Guid.NewGuid(), false, true, false);
-    private readonly PostActor student = new(Guid.NewGuid(), false, false, true);
-    private readonly PostActor admin = new(Guid.NewGuid(), true, false, false);
+    private readonly ClassroomActor teacher = new(Guid.NewGuid(), false, true, false);
+    private readonly ClassroomActor student = new(Guid.NewGuid(), false, false, true);
+    private readonly ClassroomActor admin = new(Guid.NewGuid(), true, false, false);
     private readonly Guid id = Guid.NewGuid();
     private readonly Guid other = Guid.NewGuid();
     private readonly FakeStorage storage = new();
@@ -69,7 +74,7 @@ public sealed class ClassPostsTests : IDisposable
 
     public void Dispose() { services.Dispose(); db.Dispose(); }
 
-    private Task<Guid> Create(PostActor actor, string type = "Discussion", string? text = "Text", params Guid[] files) =>
+    private Task<Guid> Create(ClassroomActor actor, string type = "Discussion", string? text = "Text", params Guid[] files) =>
         sender.Send(new CreatePostCommand(id, actor, type, null, text, files));
 
     private async Task Reject<T>(IRequest<T> request, int status)
@@ -175,6 +180,20 @@ public sealed class ClassPostsTests : IDisposable
     }
 
     [Fact]
+    public async Task Deleted_class_blocks_posts_even_with_membership_and_assignment()
+    {
+        var post = await Create(student);
+        db.Classes.Single(x => x.Id == id).Status = ClassStatus.Deleted;
+        await db.SaveChangesAsync();
+        foreach (var actor in new[] { admin, teacher, student })
+        {
+            await Reject(new GetClassPostsQuery(id, actor, 1, 20), 404);
+            await Reject(new GetPostDetailQuery(id, actor, post), 404);
+            await Reject(new AddPostHeartCommand(id, actor, post), 404);
+        }
+    }
+
+    [Fact]
     public async Task Membership_is_rechecked_for_each_operation()
     {
         var p = await Create(teacher);
@@ -211,8 +230,48 @@ public sealed class ClassPostsTests : IDisposable
         Assert.Equal("https://r2.example/download", await sender.Send(new DownloadPostAttachmentQuery(id, teacher, p, f.Id)));
         await sender.Send(new DeletePostCommand(id, student, p));
         await Reject(new DownloadPostAttachmentQuery(id, teacher, p, f.Id), 404);
+        db.PublishPosts = true;
         await Cleanup();
         Assert.Empty(db.ClassPostAttachments);
+    }
+
+    [Fact]
+    public async Task All_post_actions_use_the_authenticated_teacher()
+    {
+        var principal = new ClaimsPrincipal(new ClaimsIdentity([
+            new Claim(AccessTokenDefaults.SubjectClaim, teacher.UserId.ToString()),
+            new Claim(ClaimTypes.Role, "Teacher")
+        ], "Bearer"));
+        var api = new ClassPostsController(sender)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = principal } }
+        };
+        static FormFile Pdf() => new(new MemoryStream([1]), 0, 1, "file", "lesson.pdf")
+        {
+            Headers = new HeaderDictionary(), ContentType = "application/pdf"
+        };
+        var discard = await api.Upload(id, Pdf(), default);
+        Assert.IsType<NoContentResult>(await api.Discard(id, discard.Id, default));
+        var file = await api.Upload(id, Pdf(), default);
+        Assert.IsType<CreatedAtActionResult>(await api.Create(id, new("Announcement", null, "News", [file.Id]), default));
+        var post = Assert.Single((await api.List(id, default)).Items);
+        Assert.Equal(teacher.UserId, post.AuthorId);
+        var p = post.Id;
+        Assert.IsType<NoContentResult>(await api.Update(id, p, new(null, "Updated"), default));
+        Assert.IsType<NoContentResult>(await api.Pin(id, p, new(true), default));
+        Assert.IsType<OkObjectResult>(await api.Download(id, p, file.Id, default));
+        Assert.IsType<NoContentResult>(await api.Remove(id, p, file.Id, default));
+        Assert.True((await api.AddHeart(id, p, default)).IsHeartedByMe);
+        Assert.False((await api.RemoveHeart(id, p, default)).IsHeartedByMe);
+        Assert.Equal(201, Assert.IsType<ObjectResult>(await api.Reply(id, p, new("Reply"), default)).StatusCode);
+        var reply = Assert.Single((await api.Replies(id, p, default)).Items);
+        Assert.Equal(teacher.UserId, reply.AuthorId);
+        Assert.IsType<NoContentResult>(await api.EditReply(id, p, reply.Id, new("Edited"), default));
+        Assert.IsType<NoContentResult>(await api.Permission(id, p, new(false), default));
+        Assert.IsType<NoContentResult>(await api.DeleteReply(id, p, reply.Id, default));
+        var detail = await api.Detail(id, p, default);
+        Assert.Equal(("Updated", true, false, 0), (detail.Content, detail.IsPinned, detail.AllowReplies, detail.ReplyCount));
+        Assert.IsType<NoContentResult>(await api.Delete(id, p, default));
     }
 
     private Task Cleanup() => new PostAttachmentCleanupJob(db, storage,
@@ -231,6 +290,7 @@ public sealed class ClassPostsTests : IDisposable
         await Reject(new DiscardPostAttachmentCommand(id, teacher, discard), 404);
         await sender.Send(new DiscardPostAttachmentCommand(id, student, discard));
         await Reject(new CreatePostCommand(id, student, "Discussion", null, null, [expired]), 400);
+        db.PublishPosts = true;
         await Cleanup();
         Assert.Equal(keep, Assert.Single(db.ClassPostAttachments).Id);
     }

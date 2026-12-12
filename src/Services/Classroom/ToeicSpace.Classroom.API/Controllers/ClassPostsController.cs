@@ -1,3 +1,4 @@
+using ToeicSpace.Classroom.Application.Common.Authorization;
 using ToeicSpace.Classroom.Application.Features.Posts.Queries.GetClassPosts;
 using ToeicSpace.Classroom.Application.Features.Posts.Queries.GetPostDetail;
 using ToeicSpace.Classroom.Application.Features.Posts.Commands.CreatePost;
@@ -18,13 +19,10 @@ using ToeicSpace.Classroom.Application.Features.Posts.Commands.DiscardPostAttach
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using ToeicSpace.BuildingBlocks.Security.Jwt;
-using ToeicSpace.Classroom.API.DTOs;
+using ToeicSpace.Classroom.API.Contracts.Posts;
 using ToeicSpace.Classroom.API.Security;
 using ToeicSpace.Classroom.Application.Common.Pagination;
 using ToeicSpace.Classroom.Application.DTOs.Posts;
-using ToeicSpace.Classroom.Application.Features.Posts;
-using ToeicSpace.Classroom.Domain.Exceptions;
 
 namespace ToeicSpace.Classroom.API.Controllers;
 
@@ -33,9 +31,7 @@ namespace ToeicSpace.Classroom.API.Controllers;
 [Authorize(Policy = AuthorizationPolicies.PostAccess)]
 public sealed class ClassPostsController(ISender sender) : ControllerBase
 {
-    private PostActor Actor => Guid.TryParse(User.FindFirst(AccessTokenDefaults.SubjectClaim)?.Value, out var id)
-        && id != Guid.Empty ? new(id, User.IsInRole("Admin"), User.IsInRole("Teacher"), User.IsInRole("User"))
-        : throw new ClassRuleException("invalid_subject", "Invalid user identity.", 401);
+    private ClassroomActor Actor => User.GetClassroomActor();
 
     [HttpGet]
     public Task<PagedResult<PostDto>> List(Guid classId, CancellationToken ct, int page = 1, int pageSize = 20) =>
@@ -50,7 +46,7 @@ public sealed class ClassPostsController(ISender sender) : ControllerBase
     {
         var postId = await sender.Send(new CreatePostCommand(classId, Actor, body.PostType,
             body.Title, body.Content, body.AttachmentIds), ct);
-        return CreatedAtAction(nameof(Detail), new { classId, postId }, new { id = postId });
+        return CreatedAtAction(nameof(Detail), new { classId, postId }, new PostCreatedResponse(postId));
     }
 
     private async Task<IActionResult> Apply(IRequest<Unit> command, CancellationToken ct)
@@ -84,7 +80,7 @@ public sealed class ClassPostsController(ISender sender) : ControllerBase
     public async Task<IActionResult> Reply(Guid classId, Guid postId, PostReplyRequest body, CancellationToken ct)
     {
         var id = await sender.Send(new CreatePostReplyCommand(classId, Actor, postId, body.Content), ct);
-        return StatusCode(201, new { id });
+        return StatusCode(201, new PostCreatedResponse(id));
     }
 
     [HttpPut("{postId:guid}/replies/{replyId:guid}")]
@@ -123,5 +119,5 @@ public sealed class ClassPostsController(ISender sender) : ControllerBase
 
     [HttpGet("{postId:guid}/attachments/{attachmentId:guid}/download")]
     public async Task<IActionResult> Download(Guid classId, Guid postId, Guid attachmentId, CancellationToken ct) =>
-        Ok(new { url = await sender.Send(new DownloadPostAttachmentQuery(classId, Actor, postId, attachmentId), ct) });
+        Ok(new PostAttachmentDownloadResponse(await sender.Send(new DownloadPostAttachmentQuery(classId, Actor, postId, attachmentId), ct)));
 }

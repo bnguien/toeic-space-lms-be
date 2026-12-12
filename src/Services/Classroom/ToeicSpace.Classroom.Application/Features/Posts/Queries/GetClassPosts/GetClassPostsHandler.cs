@@ -1,6 +1,7 @@
 using ToeicSpace.Classroom.Application.DTOs.Posts;
 using ToeicSpace.Classroom.Application.Common.Pagination;
 using ToeicSpace.Classroom.Application.Interfaces.Repositories;
+using ToeicSpace.Classroom.Application.Services;
 
 namespace ToeicSpace.Classroom.Application.Features.Posts.Queries.GetClassPosts;
 

@@ -1,30 +1,45 @@
-using ToeicSpace.Classroom.Application.Models.ClassroomMaterials;
+using ToeicSpace.Classroom.Application.Services;
+using ToeicSpace.Classroom.Application.Common.Authorization;
 using ToeicSpace.Classroom.Application.Interfaces.Repositories;
 using ToeicSpace.Classroom.Domain.Entities;
 using ToeicSpace.Classroom.Domain.Exceptions;
 
-namespace ToeicSpace.Classroom.Application.Services.ClassroomMaterials;
+namespace ToeicSpace.Classroom.Application.Features.ClassroomMaterials;
 
 internal static class ClassroomMaterialRules
 {
     public static async Task EnsureClassAccessAsync(
+        ClassAccessService access,
         IClassroomMaterialRepository materials,
         Guid classId,
-        ClassroomMaterialActor actor,
+        ClassroomActor actor,
         bool manage,
         CancellationToken ct)
     {
-        if (!await materials.ClassExistsAsync(classId, ct))
-            throw ClassRuleException.NotFound();
-        if (actor.IsAdmin)
+        if (actor.IsStaff)
+        {
+            try
+            {
+                await access.EnsureStaffAsync(classId, actor.UserId, actor.IsAdmin, ct);
+            }
+            catch (ClassRuleException ex) when (ex.Code == "forbidden_class")
+            {
+                throw Forbidden();
+            }
             return;
+        }
 
-        var allowed = actor.IsTeacher
-            ? await materials.IsAssignedTeacherAsync(classId, actor.UserId, ct)
-            : !manage && actor.IsUser &&
-              await materials.IsActiveStudentAsync(classId, actor.UserId, ct);
-        if (!allowed)
+        // Materials distinguish a missing class (404) from lack of membership (403).
+        if (!await materials.ClassExistsAsync(classId, ct)) throw ClassRuleException.NotFound();
+        if (manage || !actor.IsUser) throw Forbidden();
+        try
+        {
+            await access.EnsureStudentAsync(classId, actor.UserId, ct);
+        }
+        catch (ClassRuleException ex) when (ex.Code == "class_not_found")
+        {
             throw Forbidden();
+        }
     }
 
     public static async Task EnsureSessionAsync(
@@ -77,11 +92,8 @@ internal static class ClassroomMaterialRules
 
     public static void ValidateFile(string name, string contentType, long size)
     {
-        var allowed = contentType == "application/pdf" || (!string.IsNullOrWhiteSpace(contentType) &&
-            (contentType.StartsWith("audio/", StringComparison.OrdinalIgnoreCase) ||
-             contentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase) ||
-             contentType.StartsWith("video/", StringComparison.OrdinalIgnoreCase)));
-        if (string.IsNullOrWhiteSpace(name) || name.Length > 255 || !allowed || size is <= 0 or > 52428800)
+        if (!ClassroomFileTypes.IsPdfOrMedia(contentType) ||
+            !ClassroomFileTypes.HasValidMetadata(name, size))
             throw new ClassRuleException("invalid_material_file",
                 "File must be PDF, audio, image, or video and no larger than 50 MB.");
     }
@@ -109,9 +121,9 @@ internal static class ClassroomMaterialRules
         new("forbidden_material", "You do not have access to this classroom material.", 403);
 
     public static void EnsurePublishedAccess(
-        ClassroomMaterial item, ClassroomMaterialActor actor)
+        ClassroomMaterial item, ClassroomActor actor)
     {
-        if (!actor.IsAdmin && !actor.IsTeacher && item.Status != "Published")
+        if (!actor.IsStaff && item.Status != "Published")
             throw Forbidden();
     }
 }

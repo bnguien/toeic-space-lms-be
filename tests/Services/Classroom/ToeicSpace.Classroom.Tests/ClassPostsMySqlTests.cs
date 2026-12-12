@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using MySqlConnector;
+using ToeicSpace.BuildingBlocks.Persistence;
+using ToeicSpace.Classroom.Domain.Enums;
 using ToeicSpace.Classroom.Domain.Entities;
 using ToeicSpace.Classroom.Domain.Exceptions;
 using ToeicSpace.Classroom.Infrastructure.Persistence;
@@ -10,13 +12,13 @@ namespace ToeicSpace.Classroom.Tests;
 
 public sealed class ClassPostsMySqlTests
 {
-    private static ClassroomDbContext Open()
+    private static ClassroomDbContext Open(bool publish = false)
     {
         var connection = Environment.GetEnvironmentVariable("CLASSROOM_SCHEDULING_TEST_DB");
         if (connection == null || !new MySqlConnectionStringBuilder(connection).Database.EndsWith("_test", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Use a disposable *_test database.");
         return new(new DbContextOptionsBuilder<ClassroomDbContext>()
-            .UseMySql(connection, new MySqlServerVersion(new Version(8, 4, 0))).Options);
+            .UseMySql(connection, new MySqlServerVersion(new Version(8, 4, 0))).Options) { PublishPosts = publish };
     }
 
     private static async Task<ClassPost> Seed(ClassroomDbContext db)
@@ -27,6 +29,58 @@ public sealed class ClassPostsMySqlTests
         db.AddRange(classroom, post);
         await db.SaveChangesAsync();
         return post;
+    }
+
+    [SchedulingMySqlFact]
+    public async Task Publication_and_outbox_share_transaction_and_concurrent_identity()
+    {
+        await using var db = Open(true);
+        var seed = await Seed(db);
+        var now = DateTime.UtcNow;
+        var material = new ClassroomMaterial { ClassId = seed.ClassId, Title = "Lesson", Kind = "Link",
+            Status = "Draft", CreatedAt = now, UpdatedAt = now, CreatedBy = Guid.NewGuid() };
+        var assignment = new ClassAssignment { ClassId = seed.ClassId, Title = "Test", AvailableFrom = now,
+            CreatedAt = now, UpdatedAt = now, Revision = Guid.NewGuid() };
+        db.AddRange(material, assignment, new ClassEnrollment { ClassId = seed.ClassId,
+            StudentId = Guid.NewGuid(), EnrolledAt = now });
+        await db.SaveChangesAsync();
+
+        await using (var rollback = Open(true))
+        await using (var transaction = await rollback.Database.BeginTransactionAsync())
+        {
+            (await rollback.ClassroomMaterials.SingleAsync(m => m.Id == material.Id)).Status = "Published";
+            (await rollback.ClassAssignments.SingleAsync(a => a.Id == assignment.Id)).Status = AssignmentStatus.Published;
+            await rollback.SaveChangesAsync();
+            var staged = await rollback.ClassPosts.Where(p => p.ClassId == seed.ClassId && p.ReferenceId != null)
+                .Select(p => p.Id).ToArrayAsync();
+            Assert.Equal(2, staged.Length);
+            Assert.Equal(2, await rollback.Set<LmsOutboxMessage>().CountAsync(e => staged.Contains(e.Id)));
+            await transaction.RollbackAsync();
+        }
+        Assert.False(await db.ClassPosts.AnyAsync(p => p.ClassId == seed.ClassId && p.ReferenceId != null));
+        await using var left = Open(true);
+        await using var right = Open(true);
+        foreach (var writer in new[] { left, right })
+        {
+            var m = await writer.ClassroomMaterials.SingleAsync(x => x.Id == material.Id);
+            var a = await writer.ClassAssignments.SingleAsync(x => x.Id == assignment.Id);
+            Assert.Equal("Draft", m.Status);
+            Assert.Equal(AssignmentStatus.Draft, a.Status);
+            m.Status = "Published";
+            a.Status = AssignmentStatus.Published;
+            a.Touch(Guid.NewGuid(), now);
+        }
+        static async Task Write(ClassroomDbContext writer)
+        {
+            try { await new UnitOfWork(writer).SaveChangesAsync(); }
+            catch (ClassRuleException e) when (e.Code is "unique_constraint" or "concurrency_conflict") { }
+        }
+        await Task.WhenAll(Write(left), Write(right));
+        var ids = await db.ClassPosts.Where(p => p.ClassId == seed.ClassId && p.ReferenceId != null)
+            .Select(p => p.Id).ToArrayAsync();
+        Assert.Equal(2, ids.Length);
+        Assert.Equal(2, await db.Set<LmsOutboxMessage>().CountAsync(e => ids.Contains(e.Id)));
+        Assert.Equal(3, (await new PostRepository(db).ReadAsync(seed.ClassId, null, Guid.NewGuid(), 1, 20, default)).TotalCount);
     }
 
     [SchedulingMySqlFact]

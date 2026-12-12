@@ -1,12 +1,13 @@
 using ToeicSpace.Classroom.Application.DTOs.ClassroomMaterials;
 using ToeicSpace.Classroom.Application.Interfaces;
 using ToeicSpace.Classroom.Application.Interfaces.Repositories;
-using ToeicSpace.Classroom.Application.Services.ClassroomMaterials;
+using ToeicSpace.Classroom.Application.Services;
 using ToeicSpace.Classroom.Domain.Exceptions;
 
 namespace ToeicSpace.Classroom.Application.Features.ClassroomMaterials.Commands.EditClassroomMaterial;
 
 public sealed class EditClassroomMaterialHandler(
+    ClassAccessService access,
     IClassroomMaterialRepository materials,
     IUnitOfWork unitOfWork)
     : IRequestHandler<EditClassroomMaterialCommand, ClassroomMaterialDto>
@@ -15,7 +16,7 @@ public sealed class EditClassroomMaterialHandler(
         EditClassroomMaterialCommand request, CancellationToken ct)
     {
         await ClassroomMaterialRules.EnsureClassAccessAsync(
-            materials, request.ClassId, request.Actor, manage: true, ct);
+            access, materials, request.ClassId, request.Actor, manage: true, ct);
         ClassroomMaterialRules.ValidateEdit(request.Title, request.Description);
         await ClassroomMaterialRules.EnsureSessionAsync(
             materials, request.ClassId, request.ClassSessionId, ct);
@@ -50,6 +51,7 @@ public sealed class EditClassroomMaterialHandler(
             throw new ClassRuleException("invalid_material_file",
                 "Choose a file when changing a link to a file.");
 
+        item.PublisherId = request.Actor.UserId;
         item.Status = request.Status;
         item.Title = request.Title.Trim();
         item.Description = request.Description?.Trim();

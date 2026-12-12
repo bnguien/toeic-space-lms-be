@@ -1,17 +1,18 @@
+using ToeicSpace.Classroom.Application.Common.Authorization;
 using ToeicSpace.Classroom.Domain.Entities;
 using ToeicSpace.Classroom.Domain.Exceptions;
 
-namespace ToeicSpace.Classroom.Application.Features.Posts;
+namespace ToeicSpace.Classroom.Application.Services;
 
 internal static class PostRules
 {
     public static ClassRuleException Forbidden() => new("forbidden_post", "Operation not allowed.", 403);
     public static ClassRuleException Missing() => new("post_not_found", "Post or related resource not found.", 404);
 
-    public static void RequireAuthor(ClassPost post, PostActor actor)
+    public static void RequireAuthor(ClassPost post, ClassroomActor actor)
     {
         if (post.AuthorId != actor.UserId || post.PostType is not ("Discussion" or "Announcement")
-            || (!actor.Staff && post.PostType != "Discussion")) throw Forbidden();
+            || (!actor.IsStaff && post.PostType != "Discussion")) throw Forbidden();
     }
 
     public static void RequireBody(string? content, int files)

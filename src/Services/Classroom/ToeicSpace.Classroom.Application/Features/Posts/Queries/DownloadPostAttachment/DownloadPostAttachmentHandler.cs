@@ -1,5 +1,6 @@
 using ToeicSpace.Classroom.Application.Interfaces.Repositories;
 using ToeicSpace.BuildingBlocks.Storage.Abstractions;
+using ToeicSpace.Classroom.Application.Services;
 
 namespace ToeicSpace.Classroom.Application.Features.Posts.Queries.DownloadPostAttachment;
 

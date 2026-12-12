@@ -1,4 +1,5 @@
 using ToeicSpace.Classroom.Application.Interfaces;
+using ToeicSpace.Classroom.Application.Services;
 
 namespace ToeicSpace.Classroom.Application.Features.Posts.Commands.SetPostPin;
 
@@ -8,7 +9,7 @@ public sealed class SetPostPinHandler(PostAccess access, IUnitOfWork unit)
     public async Task<Unit> Handle(SetPostPinCommand r, CancellationToken ct)
     {
         var post = await access.RequireAsync(r.ClassId, r.PostId, r.Actor, ct);
-        if (!r.Actor.Staff) throw PostRules.Forbidden();
+        if (!r.Actor.IsStaff) throw PostRules.Forbidden();
         if (post.IsPinned == r.IsPinned) return Unit.Value;
         post.IsPinned = r.IsPinned;
         post.PinnedAt = r.IsPinned ? DateTime.UtcNow : null;

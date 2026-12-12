@@ -10,6 +10,7 @@ public sealed class PostAttachmentCleanupJob(ClassroomDbContext db, IObjectStora
 {
     public async Task ScanAsync(CancellationToken ct)
     {
+        if (!db.PublishPosts) return;
         var cutoff = DateTime.UtcNow.AddDays(-1);
         var files = await db.ClassPostAttachments
             .Where(x => x.Status == "Removed" || (x.PostId == null && x.CreatedAt <= cutoff))

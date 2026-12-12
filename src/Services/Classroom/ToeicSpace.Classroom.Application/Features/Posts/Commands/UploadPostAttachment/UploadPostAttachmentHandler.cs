@@ -5,7 +5,6 @@ using ToeicSpace.Classroom.Domain.Entities;
 using ToeicSpace.Classroom.Domain.Exceptions;
 using ToeicSpace.BuildingBlocks.Storage.Abstractions;
 using ToeicSpace.Classroom.Application.Services;
-using ToeicSpace.Classroom.Application.Services.ClassroomMaterials;
 
 namespace ToeicSpace.Classroom.Application.Features.Posts.Commands.UploadPostAttachment;
 
@@ -25,10 +24,9 @@ public sealed class UploadPostAttachmentHandler(PostAccess access, IPostReposito
             _ => ClassroomFileTypes.DocumentTypes.GetValueOrDefault(extension)
         };
         if (mime == null || !mime.Equals(r.ContentType, StringComparison.OrdinalIgnoreCase)
+            || !ClassroomFileTypes.HasValidMetadata(name, r.SizeBytes)
             || !PostRules.Plain(name) || name.Any(char.IsControl))
             throw new ClassRuleException("invalid_attachment", "Invalid file name, format or media type.");
-        if (mime.StartsWith("image/") || mime.StartsWith("audio/") || mime.StartsWith("video/") || mime == "application/pdf")
-            ClassroomMaterialRules.ValidateFile(name, mime, r.SizeBytes);
 
         var file = new ClassPostAttachment
         {

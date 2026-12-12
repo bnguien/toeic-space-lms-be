@@ -1,5 +1,6 @@
 using ToeicSpace.Classroom.Application.Interfaces;
 using ToeicSpace.Classroom.Application.Interfaces.Repositories;
+using ToeicSpace.Classroom.Application.Services;
 using ToeicSpace.Classroom.Domain.Entities;
 using ToeicSpace.Classroom.Domain.Exceptions;
 

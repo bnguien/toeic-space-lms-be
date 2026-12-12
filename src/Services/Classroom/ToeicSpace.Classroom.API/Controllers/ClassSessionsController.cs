@@ -1,3 +1,4 @@
+using ToeicSpace.Classroom.API.Contracts.Sessions;
 using ToeicSpace.Classroom.API.Security;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
@@ -80,5 +81,4 @@ public sealed class ClassSessionsController(ISender sender) : ControllerBase
     public Task<IReadOnlyList<SessionAuditView>> Audit(Guid id, CancellationToken ct) =>
         sender.Send(new GetSessionAuditQuery(id), ct);
 
-    public sealed record CancelRequest(string Reason);
 }

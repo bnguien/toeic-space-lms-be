@@ -1,5 +1,6 @@
 using ToeicSpace.Classroom.Application.Interfaces;
 using ToeicSpace.Classroom.Application.Interfaces.Repositories;
+using ToeicSpace.Classroom.Application.Services;
 using ToeicSpace.Classroom.Domain.Entities;
 using ToeicSpace.Classroom.Domain.Exceptions;
 
@@ -13,7 +14,7 @@ public sealed class CreatePostHandler(PostAccess access, IPostRepository posts, 
         await access.CheckAsync(r.ClassId, r.Actor, ct);
         if (r.PostType is not ("Announcement" or "Discussion"))
             throw new ClassRuleException("invalid_post_type", "Only manual post types are allowed.");
-        if (r.PostType == "Announcement" && !r.Actor.Staff) throw PostRules.Forbidden();
+        if (r.PostType == "Announcement" && !r.Actor.IsStaff) throw PostRules.Forbidden();
         var ids = r.AttachmentIds ?? [];
         PostRules.RequireBody(r.Content, ids.Length);
         var post = new ClassPost

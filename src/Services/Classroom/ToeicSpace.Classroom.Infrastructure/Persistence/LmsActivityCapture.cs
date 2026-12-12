@@ -1,37 +1,16 @@
 using Microsoft.EntityFrameworkCore;
 using ToeicSpace.BuildingBlocks.Messaging.Events;
-using ToeicSpace.BuildingBlocks.Persistence;
+using ToeicSpace.Classroom.Application.Services;
 using ToeicSpace.Classroom.Domain.Entities;
 using ToeicSpace.Classroom.Domain.Enums;
 
 namespace ToeicSpace.Classroom.Infrastructure.Persistence;
 
-public sealed partial class ClassroomDbContext
+internal sealed class LmsActivityCapture(ClassroomDbContext db)
 {
-    public bool SuppressActivityEvents { get; set; }
-
-    public override async Task<int> SaveChangesAsync(CancellationToken ct = default)
-    {
-        if (SuppressActivityEvents)
-            return await base.SaveChangesAsync(ct);
-
-        var events = await CaptureActivitiesAsync(ct);
-        foreach (var message in events)
-            LmsOutboxMessage.Add(this, message);
-        try
-        {
-            return await base.SaveChangesAsync(ct);
-        }
-        catch
-        {
-            var ids = events.Select(x => x.Id).ToHashSet();
-            foreach (var pending in ChangeTracker.Entries<LmsOutboxMessage>().Where(x => ids.Contains(x.Entity.Id)).ToArray())
-                pending.State = EntityState.Detached;
-            throw;
-        }
-    }
-
-    private async Task<List<LmsActivityIntegrationEvent>> CaptureActivitiesAsync(CancellationToken ct)
+    internal async Task<List<LmsActivityIntegrationEvent>> CaptureAsync(
+        IReadOnlySet<Guid> propagated, IReadOnlyList<ClassPost> generated,
+        IReadOnlyList<LmsActivityIntegrationEvent> staged, CancellationToken ct)
     {
         var events = new List<LmsActivityIntegrationEvent>();
         var audience = new Dictionary<Guid, Guid[]>();
@@ -43,28 +22,38 @@ public sealed partial class ClassroomDbContext
             {
                 if (!audience.TryGetValue(classId, out var students))
                 {
-                    students = await ClassEnrollments.Where(x => x.ClassId == classId &&
+                    students = await db.ClassEnrollments.Where(x => x.ClassId == classId &&
                         x.Status == EnrollmentStatus.Active && x.WithdrawnAt == null).Select(x => x.StudentId).ToArrayAsync(ct);
                     audience.Add(classId, students);
                 }
                 var teacher = sessionTeacher;
                 if (!teacher.HasValue && includeClassTeacher)
-                    teacher = await ClassInstructors.Where(x => x.ClassId == classId && x.UnassignedAt == null)
+                    teacher = await db.ClassInstructors.Where(x => x.ClassId == classId && x.UnassignedAt == null)
                         .Select(x => (Guid?)x.TeacherId).FirstOrDefaultAsync(ct);
                 recipients = teacher is { } id ? students.Append(id).Distinct().ToArray() : students;
             }
             if (recipients.Length == 0) return;
             if (!names.TryGetValue(classId, out var name))
             {
-                name = Classes.Local.FirstOrDefault(x => x.Id == classId)?.Name ??
-                    await Classes.Where(x => x.Id == classId).Select(x => x.Name).FirstAsync(ct);
+                name = db.Classes.Local.FirstOrDefault(x => x.Id == classId)?.Name ??
+                    await db.Classes.Where(x => x.Id == classId).Select(x => x.Name).FirstAsync(ct);
                 names.Add(classId, name);
             }
             var detail = string.IsNullOrWhiteSpace(extraDetail) ? $"Lớp: {name}." : $"Lớp: {name}. {extraDetail}";
             events.Add(new(type, recipients, relatedId, detail) { NavigationPath = navigationPath });
         }
 
-        foreach (var entry in ChangeTracker.Entries().Where(x => x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted).ToArray())
+        // Keep operational notices for other staff, never duplicate a student's post notice
+        // or notify the publisher of their own action. A replay stages no new post.
+        Guid[] StaffRecipients(Guid reference, IEnumerable<Guid> targets)
+        {
+            var post = generated.FirstOrDefault(p => p.ReferenceId == reference);
+            if (post == null) return [];
+            var students = staged.FirstOrDefault(e => e.Id == post.Id)?.RecipientIds ?? [];
+            return PostNotificationRules.StaffRecipients(targets, post.AuthorId, students);
+        }
+
+        foreach (var entry in db.ChangeTracker.Entries().Where(x => x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted).ToArray())
         {
             if (entry.State == EntityState.Deleted)
             {
@@ -78,7 +67,7 @@ public sealed partial class ClassroomDbContext
                 !Equals(entry.Property(field).OriginalValue, entry.Property(field).CurrentValue);
             switch (entry.Entity)
             {
-                case InstantMeeting room when room.MeetingUrl != null &&
+                case InstantMeeting room when !db.PublishPosts && room.MeetingUrl != null &&
                     (room.IsActive ? Changed(nameof(room.MeetingUrl)) :
                         Changed(nameof(room.EndedAt)) && !Changed(nameof(room.MeetingUrl))):
                     await Add(room.IsActive ? LmsActivity.InstantMeetingStarted : LmsActivity.InstantMeetingEnded,
@@ -111,19 +100,27 @@ public sealed partial class ClassroomDbContext
                     break;
                 case Class c when Changed(nameof(c.Name)) || Changed(nameof(c.StartDate)) ||
                     Changed(nameof(c.EndDate)) || Changed(nameof(c.DefaultRoomId)):
-                    await Add(LmsActivity.ClassUpdated, c.Id, c.Id);
+                    if (db.PublishPosts && Changed(nameof(c.DefaultRoomId)))
+                    {
+                        var staff = await db.ClassInstructors.Where(x => x.ClassId == c.Id && x.UnassignedAt == null)
+                            .Select(x => x.TeacherId).Distinct().ToArrayAsync(ct);
+                        await Add(LmsActivity.ClassUpdated, c.Id, c.Id, StaffRecipients(c.Id, staff));
+                    }
+                    else await Add(LmsActivity.ClassUpdated, c.Id, c.Id);
                     break;
                 case ClassSchedule schedule when added:
-                    await Add(LmsActivity.ScheduleCreated, schedule.ClassId, schedule.Id, sessionTeacher: schedule.TeacherId);
+                    await Add(LmsActivity.ScheduleCreated, schedule.ClassId, schedule.Id,
+                        db.PublishPosts ? StaffRecipients(schedule.Id, [schedule.TeacherId]) : null, sessionTeacher: schedule.TeacherId);
                     break;
-                case ClassSession session:
+                case ClassSession session when !propagated.Contains(session.Id):
                     LmsActivity? activity = null;
                     if (added && session.ClassScheduleId == null) activity = LmsActivity.SessionAdded;
                     else if (Changed(nameof(session.Status)) && session.Status == SessionStatus.Cancelled) activity = LmsActivity.SessionCancelled;
                     else if (Changed(nameof(session.StartAt)) || Changed(nameof(session.EndAt)) || Changed(nameof(session.RoomId)))
                         activity = LmsActivity.SessionUpdated;
                     if (activity.HasValue)
-                        await Add(activity.Value, session.ClassId, session.Id, sessionTeacher: session.TeacherId);
+                        await Add(activity.Value, session.ClassId, session.Id,
+                            db.PublishPosts ? StaffRecipients(session.Id, [session.TeacherId]) : null, sessionTeacher: session.TeacherId);
                     break;
                 case AttendanceAudit audit when audit.PreviousStatus != audit.NewStatus:
                     if (audit.PreviousStatus != null || audit.NewStatus == AttendanceStatus.Absent)
@@ -131,33 +128,33 @@ public sealed partial class ClassroomDbContext
                             [audit.StudentId], audit.ClassSessionId, ""));
                     break;
                 case AssignmentSubmission submission when added:
-                    var submittedAssignment = await ClassAssignments.AsNoTracking()
+                    var submittedAssignment = await db.ClassAssignments.AsNoTracking()
                         .Where(x => x.Id == submission.AssignmentId)
                         .Select(x => new { x.ClassId, x.Title }).SingleAsync(ct);
-                    var instructors = await ClassInstructors.AsNoTracking()
+                    var instructors = await db.ClassInstructors.AsNoTracking()
                         .Where(x => x.ClassId == submittedAssignment.ClassId && x.UnassignedAt == null)
                         .Select(x => x.TeacherId).Distinct().ToArrayAsync(ct);
                     await Add(LmsActivity.AssignmentFilesSubmitted, submittedAssignment.ClassId,
                         submittedAssignment.ClassId, instructors, extraDetail: $"Bài tập: {submittedAssignment.Title}.");
                     break;
-                case ClassAssignment assignment when assignment.Status == AssignmentStatus.Published &&
+                case ClassAssignment assignment when !db.PublishPosts && assignment.Status == AssignmentStatus.Published &&
                     (added || Changed(nameof(assignment.Status))):
                     // Related id is the class: the notice opens the class workspace on its assignments tab.
                     await Add(LmsActivity.AssignmentPublished, assignment.ClassId, assignment.ClassId,
                         includeClassTeacher: false);
                     break;
                 case SessionMeetProvisioning meet when Changed(nameof(meet.MeetingUrl)) || (added && meet.MeetingUrl != null):
-                    var lesson = await ClassSessions.AsNoTracking().SingleAsync(x => x.Id == meet.ClassSessionId, ct);
+                    var lesson = await db.ClassSessions.AsNoTracking().SingleAsync(x => x.Id == meet.ClassSessionId, ct);
                     await Add(LmsActivity.MeetChanged, lesson.ClassId, lesson.Id, sessionTeacher: lesson.TeacherId);
                     break;
                 case GradebookPublication pub when added:
-                    var fileAssignment = await ClassAssignments.AsNoTracking()
+                    var fileAssignment = await db.ClassAssignments.AsNoTracking()
                         .AnyAsync(a => a.Id == pub.AssignmentId && a.ClassId == pub.ClassId && a.Kind == AssignmentKind.FileAssignment, ct);
                     Guid[]? gradedRecipients = fileAssignment ? await (
-                        from result in AssignmentStudentResults.AsNoTracking()
-                        join submission in AssignmentSubmissions.AsNoTracking()
+                        from result in db.AssignmentStudentResults.AsNoTracking()
+                        join submission in db.AssignmentSubmissions.AsNoTracking()
                             on result.EffectiveSubmissionId equals (Guid?)submission.Id
-                        join enrollment in ClassEnrollments.AsNoTracking() on result.StudentId equals enrollment.StudentId
+                        join enrollment in db.ClassEnrollments.AsNoTracking() on result.StudentId equals enrollment.StudentId
                         where result.AssignmentId == pub.AssignmentId && submission.AssignmentId == result.AssignmentId &&
                             submission.StudentId == result.StudentId && submission.Score != null &&
                             enrollment.ClassId == pub.ClassId && enrollment.Status == EnrollmentStatus.Active && enrollment.WithdrawnAt == null
@@ -168,9 +165,9 @@ public sealed partial class ClassroomDbContext
                     break;
                 case AssignmentStudentResult result when result.Feedback is not null &&
                     (added || entry.Property(nameof(result.Feedback)).OriginalValue == null):
-                    var feedbackAssignment = await ClassAssignments.AsNoTracking().SingleAsync(a => a.Id == result.AssignmentId, ct);
+                    var feedbackAssignment = await db.ClassAssignments.AsNoTracking().SingleAsync(a => a.Id == result.AssignmentId, ct);
                     if (feedbackAssignment.Kind == AssignmentKind.PracticeSet && feedbackAssignment.Status == AssignmentStatus.Published &&
-                        await ClassEnrollments.AsNoTracking().AnyAsync(e => e.ClassId == feedbackAssignment.ClassId &&
+                        await db.ClassEnrollments.AsNoTracking().AnyAsync(e => e.ClassId == feedbackAssignment.ClassId &&
                             e.StudentId == result.StudentId && e.Status == EnrollmentStatus.Active && e.WithdrawnAt == null, ct))
                         await Add(LmsActivity.AssignmentFeedbackPublished, feedbackAssignment.ClassId, feedbackAssignment.ClassId,
                             [result.StudentId], navigationPath: $"/my-classes/{feedbackAssignment.ClassId:D}?assignmentId={result.AssignmentId:D}");
@@ -185,15 +182,16 @@ public sealed partial class ClassroomDbContext
         }
         async Task AddMaterialNotice(ClassroomMaterial material)
         {
-            var students = await ClassEnrollments.Where(x => x.ClassId == material.ClassId &&
+            Guid[] students = db.PublishPosts ? [] : await db.ClassEnrollments.Where(x => x.ClassId == material.ClassId &&
                 x.Status == EnrollmentStatus.Active && x.WithdrawnAt == null).Select(x => x.StudentId).ToArrayAsync(ct);
-            var className = Classes.Local.FirstOrDefault(x => x.Id == material.ClassId)?.Name ??
-                await Classes.Where(x => x.Id == material.ClassId).Select(x => x.Name).FirstAsync(ct);
+            var className = db.Classes.Local.FirstOrDefault(x => x.Id == material.ClassId)?.Name ??
+                await db.Classes.Where(x => x.Id == material.ClassId).Select(x => x.Name).FirstAsync(ct);
             var detail = $"Lớp: {className}. Học liệu: {material.Title}";
-            if (students.Length > 0)
+            if (!db.PublishPosts && students.Length > 0)
                 events.Add(new(LmsActivity.ClassroomMaterialAdded, students, material.Id, detail));
-            var teachers = await ClassInstructors.Where(x => x.ClassId == material.ClassId && x.UnassignedAt == null)
+            var teachers = await db.ClassInstructors.Where(x => x.ClassId == material.ClassId && x.UnassignedAt == null)
                 .Select(x => x.TeacherId).Distinct().ToArrayAsync(ct);
+            if (db.PublishPosts) teachers = StaffRecipients(material.Id, teachers);
             if (teachers.Length > 0)
                 events.Add(new(LmsActivity.ClassroomMaterialPublished, teachers, material.Id, detail));
         }

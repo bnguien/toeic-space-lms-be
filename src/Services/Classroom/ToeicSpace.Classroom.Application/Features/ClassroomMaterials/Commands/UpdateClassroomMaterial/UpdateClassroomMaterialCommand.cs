@@ -1,12 +1,12 @@
+using ToeicSpace.Classroom.Application.Common.Authorization;
 using ToeicSpace.Classroom.Application.DTOs.ClassroomMaterials;
-using ToeicSpace.Classroom.Application.Models.ClassroomMaterials;
 
 namespace ToeicSpace.Classroom.Application.Features.ClassroomMaterials.Commands.UpdateClassroomMaterial;
 
 public sealed record UpdateClassroomMaterialCommand(
     Guid ClassId,
     Guid Id,
-    ClassroomMaterialActor Actor,
+    ClassroomActor Actor,
     string Title,
     string? Description,
     string Kind,

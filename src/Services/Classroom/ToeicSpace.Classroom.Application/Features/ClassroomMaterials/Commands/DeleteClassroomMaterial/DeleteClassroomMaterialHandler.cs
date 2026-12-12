@@ -1,11 +1,12 @@
 using ToeicSpace.BuildingBlocks.Storage.Abstractions;
 using ToeicSpace.Classroom.Application.Interfaces;
 using ToeicSpace.Classroom.Application.Interfaces.Repositories;
-using ToeicSpace.Classroom.Application.Services.ClassroomMaterials;
+using ToeicSpace.Classroom.Application.Services;
 
 namespace ToeicSpace.Classroom.Application.Features.ClassroomMaterials.Commands.DeleteClassroomMaterial;
 
 public sealed class DeleteClassroomMaterialHandler(
+    ClassAccessService access,
     IClassroomMaterialRepository materials,
     IObjectStorageService storage,
     IUnitOfWork unitOfWork)
@@ -14,7 +15,7 @@ public sealed class DeleteClassroomMaterialHandler(
     public async Task Handle(DeleteClassroomMaterialCommand request, CancellationToken ct)
     {
         await ClassroomMaterialRules.EnsureClassAccessAsync(
-            materials, request.ClassId, request.Actor, manage: true, ct);
+            access, materials, request.ClassId, request.Actor, manage: true, ct);
         var item = await ClassroomMaterialRules.FindAsync(materials, request.ClassId, request.Id, ct);
         if (item.ObjectKey is not null)
             await storage.DeleteAsync(item.ObjectKey, ct);

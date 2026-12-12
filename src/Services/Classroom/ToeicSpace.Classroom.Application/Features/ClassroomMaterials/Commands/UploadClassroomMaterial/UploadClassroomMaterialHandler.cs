@@ -1,11 +1,12 @@
 using ToeicSpace.BuildingBlocks.Storage.Abstractions;
 using ToeicSpace.Classroom.Application.DTOs.ClassroomMaterials;
 using ToeicSpace.Classroom.Application.Interfaces.Repositories;
-using ToeicSpace.Classroom.Application.Services.ClassroomMaterials;
+using ToeicSpace.Classroom.Application.Services;
 
 namespace ToeicSpace.Classroom.Application.Features.ClassroomMaterials.Commands.UploadClassroomMaterial;
 
 public sealed class UploadClassroomMaterialHandler(
+    ClassAccessService access,
     IClassroomMaterialRepository materials,
     IObjectStorageService storage)
     : IRequestHandler<UploadClassroomMaterialCommand, ClassroomMaterialUploadDto>
@@ -14,7 +15,7 @@ public sealed class UploadClassroomMaterialHandler(
         UploadClassroomMaterialCommand request, CancellationToken ct)
     {
         await ClassroomMaterialRules.EnsureClassAccessAsync(
-            materials, request.ClassId, request.Actor, manage: true, ct);
+            access, materials, request.ClassId, request.Actor, manage: true, ct);
         ClassroomMaterialRules.ValidateFile(request.FileName, request.ContentType, request.SizeBytes);
         var fileName = Path.GetFileName(request.FileName);
         var key = $"classroom/{request.ClassId:D}/{Guid.NewGuid():N}/{fileName}";

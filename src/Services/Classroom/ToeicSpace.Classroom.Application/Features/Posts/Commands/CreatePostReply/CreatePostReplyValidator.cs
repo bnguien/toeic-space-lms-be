@@ -1,3 +1,4 @@
+using ToeicSpace.Classroom.Application.Services;
 namespace ToeicSpace.Classroom.Application.Features.Posts.Commands.CreatePostReply;
 
 public sealed class CreatePostReplyValidator : AbstractValidator<CreatePostReplyCommand>

@@ -1,11 +1,12 @@
 using ToeicSpace.BuildingBlocks.Storage.Abstractions;
 using ToeicSpace.Classroom.Application.DTOs.ClassroomMaterials;
 using ToeicSpace.Classroom.Application.Interfaces.Repositories;
-using ToeicSpace.Classroom.Application.Services.ClassroomMaterials;
+using ToeicSpace.Classroom.Application.Services;
 
 namespace ToeicSpace.Classroom.Application.Features.ClassroomMaterials.Queries.ListClassroomMaterials;
 
 public sealed class ListClassroomMaterialsHandler(
+    ClassAccessService access,
     IClassroomMaterialRepository materials,
     IObjectStorageService storage)
     : IRequestHandler<ListClassroomMaterialsQuery, IReadOnlyList<ClassroomMaterialDto>>
@@ -14,11 +15,11 @@ public sealed class ListClassroomMaterialsHandler(
         ListClassroomMaterialsQuery request, CancellationToken ct)
     {
         await ClassroomMaterialRules.EnsureClassAccessAsync(
-            materials, request.ClassId, request.Actor, manage: false, ct);
+            access, materials, request.ClassId, request.Actor, manage: false, ct);
         var rows = await materials.ListAsync(
             request.ClassId,
             request.SessionId,
-            publishedOnly: !request.Actor.IsAdmin && !request.Actor.IsTeacher,
+            publishedOnly: !request.Actor.IsStaff,
             ct);
         var result = new List<ClassroomMaterialDto>(rows.Count);
         foreach (var row in rows)

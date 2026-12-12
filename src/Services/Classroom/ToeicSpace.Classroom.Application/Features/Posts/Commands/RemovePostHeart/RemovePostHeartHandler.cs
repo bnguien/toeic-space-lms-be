@@ -1,5 +1,6 @@
 using ToeicSpace.Classroom.Application.DTOs.Posts;
 using ToeicSpace.Classroom.Application.Interfaces.Repositories;
+using ToeicSpace.Classroom.Application.Services;
 
 namespace ToeicSpace.Classroom.Application.Features.Posts.Commands.RemovePostHeart;
 

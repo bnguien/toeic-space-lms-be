@@ -2,6 +2,9 @@ namespace ToeicSpace.Classroom.Application.Services;
 
 internal static class ClassroomFileTypes
 {
+    internal const int MaxFileNameLength = 255;
+    internal const long MaxClassroomUploadBytes = 50L * 1024 * 1024;
+
     internal static readonly IReadOnlyDictionary<string, string> DocumentTypes =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -17,4 +20,13 @@ internal static class ClassroomFileTypes
             [".ogg"] = "audio/ogg", [".webm"] = "audio/webm"
         };
 
+    internal static bool IsPdfOrMedia(string contentType) =>
+        contentType == "application/pdf" || (!string.IsNullOrWhiteSpace(contentType) &&
+            (contentType.StartsWith("audio/", StringComparison.OrdinalIgnoreCase) ||
+             contentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase) ||
+             contentType.StartsWith("video/", StringComparison.OrdinalIgnoreCase)));
+
+    internal static bool HasValidMetadata(string name, long size) =>
+        !string.IsNullOrWhiteSpace(name) && name.Length <= MaxFileNameLength &&
+        size is > 0 and <= MaxClassroomUploadBytes;
 }

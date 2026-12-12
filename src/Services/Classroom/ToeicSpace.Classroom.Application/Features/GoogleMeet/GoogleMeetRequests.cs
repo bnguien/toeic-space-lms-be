@@ -1,12 +1,7 @@
+using ToeicSpace.Classroom.Application.DTOs.GoogleMeet;
 using MediatR;
 
 namespace ToeicSpace.Classroom.Application.Features.GoogleMeet;
-
-public sealed record GoogleConnectionStatus(bool Connected, string? Email, DateTime? ConnectedAt);
-
-public sealed record MeetStatus(string Status, string? ErrorCode, bool CanJoin);
-
-public sealed record MeetLink(string Url);
 
 public interface IGoogleMeetOperations
 {

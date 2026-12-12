@@ -16,6 +16,8 @@ public sealed class LmsOutboxDispatcherTests
     [InlineData(LmsActivity.StudentEnrolled)]
     [InlineData(LmsActivity.InstantMeetingStarted)]
     [InlineData(LmsActivity.InstantMeetingEnded)]
+    [InlineData(LmsActivity.ClassPostCreated)]
+    [InlineData(LmsActivity.ClassPostReplyCreated)]
     public async Task Message_is_retried_with_the_same_event_type_and_identity(LmsActivity activity)
     {
         var services = new ServiceCollection();
@@ -36,6 +38,18 @@ public sealed class LmsOutboxDispatcherTests
                 {"Activity":"StudentEnrolled","RecipientIds":["187f12eb-bba6-4afe-bdeb-84c5b36ff60a"],"RelatedEntityId":null,"Detail":"legacy","Id":"fbb7620d-4018-49f5-b539-7e09272a99eb","OccurredOn":"2026-12-11T07:00:00Z"}
                 """.Replace("StudentEnrolled", activity.ToString())
         });
+        if (activity is LmsActivity.ClassPostCreated or LmsActivity.ClassPostReplyCreated)
+        {
+            var row = db.Set<LmsOutboxMessage>().Local.Single();
+            var reply = activity == LmsActivity.ClassPostReplyCreated;
+            var postId = reply ? Guid.NewGuid() : id;
+            row.Payload = System.Text.Json.JsonSerializer.Serialize(new LmsActivityIntegrationEvent(
+                activity, [recipient], postId, "legacy")
+            {
+                Id = id, OccurredOn = row.OccurredOn, Post = new(Guid.NewGuid(), "Class", postId, "Discussion",
+                    recipient, null, null, null, null, reply ? id : null, reply ? Guid.NewGuid() : null, reply ? "User" : null)
+            });
+        }
         await db.SaveChangesAsync();
 
         var bus = DispatchProxy.Create<IBus, RecordingBus>();
@@ -62,6 +76,8 @@ public sealed class LmsOutboxDispatcherTests
             Assert.Equal(id, message.Id);
             Assert.Equal(recipient, Assert.Single(message.RecipientIds));
             Assert.Equal(activity, message.Activity);
+            if (activity is LmsActivity.ClassPostCreated or LmsActivity.ClassPostReplyCreated)
+                Assert.Equal(id, message.Post!.ReplyId ?? message.Post.PostId);
             Assert.Equal("legacy", message.Detail);
             Assert.Equal(succeeded.OccurredOn, message.OccurredOn);
         });

@@ -1,5 +1,5 @@
+using ToeicSpace.Classroom.API.Contracts.Attendance;
 using ToeicSpace.Classroom.API.Security;
-using ToeicSpace.Classroom.Domain.Enums;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -34,8 +34,6 @@ public sealed class AttendanceController(ISender sender) : ControllerBase
     [HttpGet("audit"), Authorize(Policy = AuthorizationPolicies.AttendanceAudit)]
     public Task<IReadOnlyList<AttendanceAuditDto>> Audit(Guid sessionId, CancellationToken ct) =>
         sender.Send(new GetAttendanceAuditQuery(sessionId, Actor, Role), ct);
-
-    public sealed record Entry(AttendanceStatus Status, string? Note);
 
     [HttpPut("{studentId:guid}")]
     public async Task<IActionResult> Record(Guid sessionId, Guid studentId, Entry body, CancellationToken ct)
