@@ -19,21 +19,6 @@ public sealed class AssignmentWorkService(ClassAccessService classes, StudentAss
 
     private const int MaxFiles = 10;
     private const int MaxPending = 20;
-    private static readonly IReadOnlyDictionary<string, string> DocumentTypes =
-        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-        {
-            [".pdf"] = "application/pdf", [".doc"] = "application/msword",
-            [".docx"] = "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            [".xls"] = "application/vnd.ms-excel",
-            [".xlsx"] = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            [".ppt"] = "application/vnd.ms-powerpoint",
-            [".pptx"] = "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-            [".jpg"] = "image/jpeg", [".jpeg"] = "image/jpeg", [".png"] = "image/png",
-            [".webp"] = "image/webp", [".gif"] = "image/gif",
-            [".mp3"] = "audio/mpeg", [".m4a"] = "audio/mp4", [".wav"] = "audio/wav",
-            [".ogg"] = "audio/ogg", [".webm"] = "audio/webm"
-        };
-
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
     private static ClassRuleException FileNotFound() => new("assignment_file_not_found", "Assignment file not found.", 404);
     private static AssignmentFileDto FileDto(AssignmentFile file) => new(file.Id, file.FileName, file.ContentType, file.SizeBytes);
@@ -71,7 +56,7 @@ public sealed class AssignmentWorkService(ClassAccessService classes, StudentAss
     {
         var fileName = Path.GetFileName(name.Replace('\\', '/'));
         if (fileName.Length is < 1 or > 255 || fileName.Any(char.IsControl) || size is <= 0 or > MaxFileBytes ||
-            !DocumentTypes.TryGetValue(Path.GetExtension(fileName), out var mediaType) ||
+            !ClassroomFileTypes.DocumentTypes.TryGetValue(Path.GetExtension(fileName), out var mediaType) ||
             (!string.Equals(contentType, mediaType, StringComparison.OrdinalIgnoreCase) &&
              !string.Equals(contentType, "application/octet-stream", StringComparison.OrdinalIgnoreCase)))
             throw new ClassRuleException("invalid_assignment_file", $"Use a supported file format no larger than {MaxFileBytes / (1024 * 1024)} MB.");

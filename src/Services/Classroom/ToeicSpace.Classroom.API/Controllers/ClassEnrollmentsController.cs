@@ -1,3 +1,4 @@
+using ToeicSpace.Classroom.API.Contracts.Enrollments;
 using ToeicSpace.Classroom.API.Security;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
@@ -84,5 +85,4 @@ public sealed class ClassEnrollmentsController(ISender sender, IEnrollmentImport
     public Task<ClassEnrollmentDto> Withdraw(Guid classId, Guid enrollmentId, CancellationToken ct) =>
         sender.Send(new WithdrawStudentCommand(classId, enrollmentId, AdminId), ct);
 
-    public sealed record EnrollmentConflictRequest(IReadOnlyList<Guid> StudentIds);
 }

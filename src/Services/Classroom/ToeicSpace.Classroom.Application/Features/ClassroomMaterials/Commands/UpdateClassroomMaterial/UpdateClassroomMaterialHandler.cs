@@ -1,11 +1,12 @@
 using ToeicSpace.Classroom.Application.DTOs.ClassroomMaterials;
 using ToeicSpace.Classroom.Application.Interfaces;
 using ToeicSpace.Classroom.Application.Interfaces.Repositories;
-using ToeicSpace.Classroom.Application.Services.ClassroomMaterials;
+using ToeicSpace.Classroom.Application.Services;
 
 namespace ToeicSpace.Classroom.Application.Features.ClassroomMaterials.Commands.UpdateClassroomMaterial;
 
 public sealed class UpdateClassroomMaterialHandler(
+    ClassAccessService access,
     IClassroomMaterialRepository materials,
     IUnitOfWork unitOfWork)
     : IRequestHandler<UpdateClassroomMaterialCommand, ClassroomMaterialDto>
@@ -14,7 +15,7 @@ public sealed class UpdateClassroomMaterialHandler(
         UpdateClassroomMaterialCommand request, CancellationToken ct)
     {
         await ClassroomMaterialRules.EnsureClassAccessAsync(
-            materials, request.ClassId, request.Actor, manage: true, ct);
+            access, materials, request.ClassId, request.Actor, manage: true, ct);
         ClassroomMaterialRules.ValidateMaterial(
             request.ClassId, request.Title, request.Description, request.Kind,
             request.ObjectKey, request.FileName, request.ContentType, request.SizeBytes,
@@ -31,6 +32,7 @@ public sealed class UpdateClassroomMaterialHandler(
         item.ContentType = request.ContentType;
         item.SizeBytes = request.SizeBytes;
         item.ExternalUrl = request.ExternalUrl;
+        item.PublisherId = request.Actor.UserId;
         item.Status = request.Status;
         item.UpdatedAt = DateTime.UtcNow;
         await unitOfWork.SaveChangesAsync(ct);

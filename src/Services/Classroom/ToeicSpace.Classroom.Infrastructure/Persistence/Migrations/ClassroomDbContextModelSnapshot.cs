@@ -553,6 +553,182 @@ namespace ToeicSpace.Classroom.Infrastructure.Persistence.Migrations
                     b.ToTable("ClassInstructors", (string)null);
                 });
 
+            modelBuilder.Entity("ToeicSpace.Classroom.Domain.Entities.ClassPost", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<bool>("AllowReplies")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<Guid?>("AuthorId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("ClassId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasMaxLength(10000)
+                        .HasColumnType("varchar(10000)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<bool>("IsPinned")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<DateTime?>("PinnedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<Guid?>("PinnedBy")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("PostType")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("varchar(24)");
+
+                    b.Property<Guid?>("ReferenceId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("SourceEventId")
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)");
+
+                    b.Property<string>("Title")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("char(36)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClassId", "SourceEventId")
+                        .IsUnique();
+
+                    b.HasIndex("ClassId", "DeletedAt", "IsPinned", "PinnedAt", "CreatedAt", "Id")
+                        .HasDatabaseName("IX_ClassPosts_Feed");
+
+                    b.ToTable("ClassPosts", (string)null);
+                });
+
+            modelBuilder.Entity("ToeicSpace.Classroom.Domain.Entities.ClassPostAttachment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("ClassId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<string>("ObjectKey")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("varchar(512)");
+
+                    b.Property<Guid?>("PostId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("char(36)");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Status")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<Guid>("UploadedBy")
+                        .HasColumnType("char(36)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClassId");
+
+                    b.HasIndex("ObjectKey")
+                        .IsUnique();
+
+                    b.HasIndex("PostId");
+
+                    b.HasIndex("Status", "CreatedAt");
+
+                    b.ToTable("ClassPostAttachments", (string)null);
+                });
+
+            modelBuilder.Entity("ToeicSpace.Classroom.Domain.Entities.ClassPostReaction", b =>
+                {
+                    b.Property<Guid>("PostId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("PostId", "UserId");
+
+                    b.ToTable("ClassPostReactions", (string)null);
+                });
+
+            modelBuilder.Entity("ToeicSpace.Classroom.Domain.Entities.ClassPostReply", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("AuthorId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasMaxLength(3000)
+                        .HasColumnType("varchar(3000)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .IsConcurrencyToken()
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<Guid>("PostId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PostId", "DeletedAt", "CreatedAt", "Id");
+
+                    b.ToTable("ClassPostReplies", (string)null);
+                });
+
             modelBuilder.Entity("ToeicSpace.Classroom.Domain.Entities.ClassRoomChange", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1337,6 +1513,47 @@ namespace ToeicSpace.Classroom.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Class");
+                });
+
+            modelBuilder.Entity("ToeicSpace.Classroom.Domain.Entities.ClassPost", b =>
+                {
+                    b.HasOne("ToeicSpace.Classroom.Domain.Entities.Class", null)
+                        .WithMany()
+                        .HasForeignKey("ClassId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ToeicSpace.Classroom.Domain.Entities.ClassPostAttachment", b =>
+                {
+                    b.HasOne("ToeicSpace.Classroom.Domain.Entities.Class", null)
+                        .WithMany()
+                        .HasForeignKey("ClassId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ToeicSpace.Classroom.Domain.Entities.ClassPost", null)
+                        .WithMany()
+                        .HasForeignKey("PostId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("ToeicSpace.Classroom.Domain.Entities.ClassPostReaction", b =>
+                {
+                    b.HasOne("ToeicSpace.Classroom.Domain.Entities.ClassPost", null)
+                        .WithMany()
+                        .HasForeignKey("PostId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ToeicSpace.Classroom.Domain.Entities.ClassPostReply", b =>
+                {
+                    b.HasOne("ToeicSpace.Classroom.Domain.Entities.ClassPost", null)
+                        .WithMany()
+                        .HasForeignKey("PostId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("ToeicSpace.Classroom.Domain.Entities.ClassRoomChange", b =>

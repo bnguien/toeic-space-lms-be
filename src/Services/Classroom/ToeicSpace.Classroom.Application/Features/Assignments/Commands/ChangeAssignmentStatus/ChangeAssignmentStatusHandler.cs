@@ -33,7 +33,14 @@ public sealed class ChangeAssignmentStatusHandler(
         var now = clock.GetUtcNow().UtcDateTime;
         entity.SetStatus(request.Status, now);
         entity.Touch(request.ActorId, now);
-        await unitOfWork.SaveChangesAsync(ct);
+        try { await unitOfWork.SaveChangesAsync(ct); }
+        catch (ClassRuleException ex) when (request.Status == AssignmentStatus.Published &&
+            ex.Code is "concurrency_conflict" or "unique_constraint")
+        {
+            var winner = await assignments.GetAsync(request.ClassId, request.AssignmentId, false, ct);
+            if (winner?.Status != AssignmentStatus.Published) throw;
+            return winner.ToDto();
+        }
         logger.LogInformation("Assignment {AssignmentId} set to {Status} by {ActorId}",
             entity.Id, entity.Status, request.ActorId);
         return entity.ToDto();

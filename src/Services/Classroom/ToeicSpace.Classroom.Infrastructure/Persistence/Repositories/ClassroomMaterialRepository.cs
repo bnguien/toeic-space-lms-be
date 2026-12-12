@@ -8,16 +8,7 @@ namespace ToeicSpace.Classroom.Infrastructure.Persistence.Repositories;
 public sealed class ClassroomMaterialRepository(ClassroomDbContext db) : IClassroomMaterialRepository
 {
     public Task<bool> ClassExistsAsync(Guid classId, CancellationToken ct) =>
-        db.Classes.AnyAsync(x => x.Id == classId, ct);
-
-    public Task<bool> IsAssignedTeacherAsync(Guid classId, Guid teacherId, CancellationToken ct) =>
-        db.ClassInstructors.AnyAsync(x =>
-            x.ClassId == classId && x.TeacherId == teacherId && x.UnassignedAt == null, ct);
-
-    public Task<bool> IsActiveStudentAsync(Guid classId, Guid studentId, CancellationToken ct) =>
-        db.ClassEnrollments.AnyAsync(x =>
-            x.ClassId == classId && x.StudentId == studentId &&
-            x.Status == EnrollmentStatus.Active && x.WithdrawnAt == null, ct);
+        db.Classes.AnyAsync(x => x.Id == classId && x.Status != ClassStatus.Deleted, ct);
 
     public Task<bool> SessionBelongsToClassAsync(Guid classId, Guid sessionId, CancellationToken ct) =>
         db.ClassSessions.AnyAsync(x => x.Id == sessionId && x.ClassId == classId, ct);

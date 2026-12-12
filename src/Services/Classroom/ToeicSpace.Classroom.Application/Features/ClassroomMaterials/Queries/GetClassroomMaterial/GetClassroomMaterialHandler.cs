@@ -1,11 +1,12 @@
 using ToeicSpace.BuildingBlocks.Storage.Abstractions;
 using ToeicSpace.Classroom.Application.DTOs.ClassroomMaterials;
 using ToeicSpace.Classroom.Application.Interfaces.Repositories;
-using ToeicSpace.Classroom.Application.Services.ClassroomMaterials;
+using ToeicSpace.Classroom.Application.Services;
 
 namespace ToeicSpace.Classroom.Application.Features.ClassroomMaterials.Queries.GetClassroomMaterial;
 
 public sealed class GetClassroomMaterialHandler(
+    ClassAccessService access,
     IClassroomMaterialRepository materials,
     IObjectStorageService storage)
     : IRequestHandler<GetClassroomMaterialQuery, ClassroomMaterialDto>
@@ -14,7 +15,7 @@ public sealed class GetClassroomMaterialHandler(
         GetClassroomMaterialQuery request, CancellationToken ct)
     {
         await ClassroomMaterialRules.EnsureClassAccessAsync(
-            materials, request.ClassId, request.Actor, manage: false, ct);
+            access, materials, request.ClassId, request.Actor, manage: false, ct);
         var item = await ClassroomMaterialRules.FindAsync(materials, request.ClassId, request.Id, ct);
         ClassroomMaterialRules.EnsurePublishedAccess(item, request.Actor);
         var accessUrl = item.ObjectKey is not null

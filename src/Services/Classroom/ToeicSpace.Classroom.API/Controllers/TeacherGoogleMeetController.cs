@@ -1,3 +1,5 @@
+using ToeicSpace.Classroom.Application.DTOs.GoogleMeet;
+using ToeicSpace.Classroom.API.Contracts.GoogleMeet;
 using ToeicSpace.Classroom.API.Security;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
@@ -19,7 +21,7 @@ public sealed class TeacherGoogleMeetController(
 
     [HttpPost("connect")]
     public async Task<object> Connect(CancellationToken ct) =>
-        new { authorizationUrl = await sender.Send(new StartGoogleConnection(TeacherId), ct) };
+        new GoogleAuthorizationResponse(await sender.Send(new StartGoogleConnection(TeacherId), ct));
 
     [HttpGet("status")]
     public Task<GoogleConnectionStatus> Status(CancellationToken ct) =>
@@ -46,6 +48,6 @@ public sealed class TeacherGoogleMeetController(
             (destination.Scheme == Uri.UriSchemeHttp || destination.Scheme == Uri.UriSchemeHttps))
             return Redirect(destination.AbsoluteUri);
 
-        return Ok(new { connected = true });
+        return Ok(new GoogleConnectedResponse(true));
     }
 }

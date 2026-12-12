@@ -32,6 +32,15 @@ if (builder.Configuration.GetValue<bool>("NotificationReplicaB"))
     builder.Configuration[cluster + "SessionAffinity:AffinityKeyName"] = "NotificationAffinity";
 }
 
+var classroomPreview = builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing");
+if (classroomPreview)
+{
+    const string route = "ReverseProxy:Routes:classroom-hub:";
+    builder.Configuration[route + "ClusterId"] = "classroom-cluster";
+    builder.Configuration[route + "Match:Path"] = "/hubs/classroom/{**catch-all}";
+    builder.Configuration[route + "Transforms:0:X-Forwarded"] = "Set";
+}
+
 var allowedOrigins = builder.Configuration
     .GetSection("Cors:AllowedOrigins")
     .Get<string[]>()
@@ -111,7 +120,8 @@ app.Use(async (context, next) =>
             // 500 MiB file plus multipart overhead, matching Classroom.
             limit.MaxRequestBodySize = 501L * 1024 * 1024;
         }
-        else if (path.EndsWith("/materials/uploads", StringComparison.OrdinalIgnoreCase))
+        else if (path.EndsWith("/materials/uploads", StringComparison.OrdinalIgnoreCase) ||
+                 path.EndsWith("/posts/uploads", StringComparison.OrdinalIgnoreCase))
         {
             limit.MaxRequestBodySize = 55_000_000;
         }
@@ -141,6 +151,14 @@ app.Use(async (context, next) =>
     context.Request.Headers.Remove("X-Internal-Api-Key");
     var segments = Uri.UnescapeDataString(context.Request.Path.Value ?? "")
         .Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+    if (!classroomPreview && segments.FirstOrDefault()?.Equals("classroom", StringComparison.OrdinalIgnoreCase) == true &&
+        (context.Request.Path.StartsWithSegments("/classroom/hubs/classroom") ||
+         (segments.Length >= 6 && segments[2].Equals("v1", StringComparison.OrdinalIgnoreCase) &&
+          segments[3].Equals("classes", StringComparison.OrdinalIgnoreCase) && segments[5].Equals("posts", StringComparison.OrdinalIgnoreCase))))
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        return;
+    }
     if (segments.Any(segment => string.Equals(segment, "internal", StringComparison.OrdinalIgnoreCase)))
     {
         context.Response.StatusCode = StatusCodes.Status404NotFound;

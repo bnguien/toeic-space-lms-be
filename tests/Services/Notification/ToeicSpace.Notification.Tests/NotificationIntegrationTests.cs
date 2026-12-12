@@ -43,6 +43,7 @@ public sealed class NotificationIntegrationTests
         var prefix = $"notification-tests-{Guid.NewGuid():N}";
         WebApplication BuildInstance() => NotificationApi.Build([], builder =>
         {
+            builder.Environment.EnvironmentName = "Testing";
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["ConnectionStrings:NotificationDatabase"] = Environment.GetEnvironmentVariable(DatabaseVariable),
@@ -210,6 +211,29 @@ public sealed class NotificationIntegrationTests
                 Assert.Equal("Recovered", recovered.RootElement.GetProperty("arguments")[0].GetProperty("title").GetString());
             }
         }
+
+        // The recipient has no SignalR connection. Race two consumers with a broker redelivery.
+        var offlineStudent = Guid.NewGuid();
+        var postId = Guid.NewGuid();
+        var activity = new LmsActivityIntegrationEvent(LmsActivity.ClassPostCreated, [offlineStudent], postId, "")
+        {
+            Id = postId, Post = new(Guid.NewGuid(), "TOEIC", postId, "Discussion", student, null, null, null, null)
+        };
+        var mapped = ToeicSpace.Notification.Infrastructure.Consumers.LmsActivityConsumer.Map(activity);
+        await Task.WhenAll(Enumerable.Range(0, 2).Select(async _ =>
+        {
+            await using var scope = app.Services.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<ISender>().Send(mapped, ct);
+        }));
+        var another = Guid.NewGuid();
+        await bus.Publish(activity with { RecipientIds = [offlineStudent, another] }, ct);
+        using var anotherApi = Client(address, Token(another, "User", signingKey));
+        Assert.Equal(postId, Assert.Single((await WaitForNotificationsAsync(anotherApi, ct)).Items).RelatedEntityId);
+        using var offlineApi = Client(address, Token(offlineStudent, "User", signingKey));
+        var stored = Assert.Single((await WaitForNotificationsAsync(offlineApi, ct)).Items);
+        Assert.Equal(postId, stored.RelatedEntityId);
+        Assert.Equal(mapped.NavigationPath, stored.NavigationPath);
+        Assert.Equal(1, (await offlineApi.GetFromJsonAsync<UnreadCountDto>($"{ApiPath}/unread-count", ct))!.Count);
     }
 
     private static async Task ControlRedisAsync(string action, string container, CancellationToken ct)

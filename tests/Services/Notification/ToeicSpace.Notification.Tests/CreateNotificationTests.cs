@@ -19,6 +19,18 @@ public sealed class CreateNotificationTests
         foreach (var activity in Enum.GetValues<LmsActivity>())
         {
             var message = new LmsActivityIntegrationEvent(activity, [Guid.NewGuid()], Guid.NewGuid(), "Lớp TOEIC 650");
+            if (activity is LmsActivity.ClassPostCreated or LmsActivity.ClassPostReplyCreated)
+            {
+                var reply = activity == LmsActivity.ClassPostReplyCreated;
+                var postId = message.RelatedEntityId!.Value;
+                message = message with
+                {
+                    Id = reply ? message.Id : postId,
+                    Post = new(Guid.NewGuid(), message.Detail, postId, "Discussion",
+                        message.RecipientIds[0], null, null, null, null,
+                        reply ? message.Id : null, reply ? Guid.NewGuid() : null, reply ? "User" : null)
+                };
+            }
             var command = LmsActivityConsumer.Map(message);
             Assert.Equal(message.Id, command.SourceEventId);
             Assert.Equal(message.RecipientIds, command.RecipientIds);
@@ -82,6 +94,58 @@ public sealed class CreateNotificationTests
         var command = new CreateNotificationCommand([Guid.NewGuid()], "Tiêu đề", "Nội dung",
             "Created", "Tests", Guid.NewGuid(), null, path);
         Assert.False(new CreateNotificationValidator().Validate(command).IsValid);
+    }
+
+    [Theory]
+    [InlineData("Announcement", "Thông báo mới từ lớp TOEIC")]
+    [InlineData("Discussion", "Bài đăng mới trong lớp")]
+    [InlineData("Assignment", "Bài tập mới")]
+    [InlineData("Material", "Tài liệu mới")]
+    [InlineData("Session", "Cập nhật buổi học")]
+    public async Task Post_delivery_recovers_partial_fanout_and_does_not_repeat_push(string type, string title)
+    {
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        var post = Guid.NewGuid();
+        var classroom = Guid.NewGuid();
+        var activity = new LmsActivityIntegrationEvent(LmsActivity.ClassPostCreated, [first, second, first], post, "private")
+        {
+            Id = post, Post = new(classroom, "TOEIC", post, type, first, null, "Thông tin", Guid.NewGuid(), "session")
+        };
+        var command = LmsActivityConsumer.Map(activity);
+        Assert.Equal(title, command.Title);
+        Assert.DoesNotContain("private", command.Body);
+        Assert.Equal(new[] { first, second }, command.RecipientIds);
+        Assert.StartsWith($"/my-classes/{classroom}?tab=posts&postId={post}", command.NavigationPath);
+        Assert.True(new CreateNotificationValidator().Validate(command).IsValid);
+        var repo = new RecordingRepository();
+        var realtime = new RecordingRealtime(repo, true);
+        var handler = new CreateNotificationHandler(repo, new NotificationDelivery(realtime, repo,
+            NullLogger<NotificationDelivery>.Instance), TimeProvider.System);
+        await handler.Handle(command with { RecipientIds = [first] }, default);
+        await handler.Handle(command, default);
+        await handler.Handle(command, default);
+        Assert.Equal(2, repo.Rows.Count);
+        Assert.Equal(new[] { first, second }, realtime.Recipients);
+        Assert.Equal(1, await repo.CountUnreadAsync(second, default));
+    }
+
+    [Fact]
+    public void Reply_requires_original_author_and_uses_a_local_deep_link()
+    {
+        var author = Guid.NewGuid();
+        var post = Guid.NewGuid();
+        var reply = Guid.NewGuid();
+        var data = new ClassroomPostActivity(Guid.NewGuid(), "A", post, "Discussion", author, null, null,
+            null, null, reply, Guid.NewGuid(), "Teacher");
+        var message = new LmsActivityIntegrationEvent(LmsActivity.ClassPostReplyCreated, [author], post, "")
+            { Id = reply, Post = data };
+        var command = LmsActivityConsumer.Map(message);
+        Assert.StartsWith($"/teacher/classes?class={data.ClassId}", command.NavigationPath);
+        Assert.Contains($"replyId={reply}", command.NavigationPath);
+        Assert.Throws<ArgumentException>(() => LmsActivityConsumer.Map(message with { RecipientIds = [Guid.NewGuid()] }));
+        Assert.Throws<ArgumentException>(() => LmsActivityConsumer.Map(message with { Post = data with { ReplyAuthorId = author } }));
+        Assert.Throws<ArgumentException>(() => LmsActivityConsumer.Map(message with { Post = null }));
     }
 
     private sealed class RecordingRealtime(RecordingRepository repository, bool deliveryFails) : INotificationRealtime

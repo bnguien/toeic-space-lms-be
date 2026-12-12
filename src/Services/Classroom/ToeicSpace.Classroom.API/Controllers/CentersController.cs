@@ -1,3 +1,4 @@
+using ToeicSpace.Classroom.API.Contracts.Centers;
 using ToeicSpace.Classroom.API.Security;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
@@ -45,5 +46,4 @@ public sealed class CentersController(ISender sender) : ControllerBase
     public Task<CenterDto> Deactivate(Guid id, CancellationToken ct) =>
         sender.Send(new SetCenterStatusCommand(id, FacilityStatus.Inactive), ct);
 
-    public sealed record UpdateCenterRequest(string Name, string Address, string TimeZoneId);
 }

@@ -1,17 +1,28 @@
 using MassTransit;
 using MediatR;
+using Microsoft.Extensions.Hosting;
 using ToeicSpace.BuildingBlocks.Messaging.Events;
 using ToeicSpace.Notification.Application.Features.Notifications.Commands.CreateNotification;
 
 namespace ToeicSpace.Notification.Infrastructure.Consumers;
 
-public sealed class LmsActivityConsumer(ISender sender) : IConsumer<LmsActivityIntegrationEvent>
+public sealed class LmsActivityConsumer(ISender sender, IHostEnvironment environment) : IConsumer<LmsActivityIntegrationEvent>
 {
     public Task Consume(ConsumeContext<LmsActivityIntegrationEvent> context)
-        => sender.Send(Map(context.Message), context.CancellationToken);
+    {
+        var command = Map(context.Message);
+        // A preview outbox message may arrive after an environment change.
+        if (context.Message.Activity is LmsActivity.ClassPostCreated or LmsActivity.ClassPostReplyCreated &&
+            !environment.IsDevelopment() && !environment.IsEnvironment("Testing"))
+            command = command with { NavigationPath = null };
+        return command.RecipientIds.Count == 0 ? Task.CompletedTask : sender.Send(command, context.CancellationToken);
+    }
 
     public static CreateNotificationCommand Map(LmsActivityIntegrationEvent message)
     {
+        if (message.Activity is LmsActivity.ClassPostCreated or LmsActivity.ClassPostReplyCreated)
+            return ClassPostNotification.Map(message);
+
         var (source, title) = message.Activity switch
         {
             LmsActivity.StudentEnrolled => ("Classroom", "Bạn đã được thêm vào lớp"),

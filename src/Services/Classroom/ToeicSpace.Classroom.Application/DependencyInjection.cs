@@ -20,6 +20,7 @@ public static class DependencyInjection
         services.AddScoped<ClassActivationService>();
         services.AddScoped<ClassRestorationService>();
         services.AddScoped<ClassAccessService>();
+        services.AddScoped<PostAccess>();
         return services;
     }
 }

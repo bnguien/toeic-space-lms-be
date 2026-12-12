@@ -26,6 +26,7 @@ public static class AuthorizationPolicies
     public const string GradebookManage = "classroom.gradebook.manage";
     public const string LearningReadOwn = "classroom.learning.read.own";
     public const string MaterialManage = "classroom.material.manage";
+    public const string PostAccess = "classroom.posts.access";
     public const string MaterialRead = "classroom.material.read";
     public const string ScheduleManage = "classroom.schedule.manage";
     public const string SessionAudit = "classroom.session.audit";
@@ -51,6 +52,7 @@ public static class AuthorizationPolicies
             .AddPolicy(AuthorizationPolicies.GradebookManage, policy => policy.RequireAuthenticatedUser().RequireRole("Admin", "Teacher"))
             .AddPolicy(AuthorizationPolicies.LearningReadOwn, policy => policy.RequireAuthenticatedUser().RequireRole("User"))
             .AddPolicy(AuthorizationPolicies.MaterialManage, policy => policy.RequireAuthenticatedUser().RequireRole("Admin", "Teacher"))
+            .AddPolicy(AuthorizationPolicies.PostAccess, policy => policy.RequireAuthenticatedUser().RequireRole("Admin", "Teacher", "User"))
             .AddPolicy(AuthorizationPolicies.MaterialRead, policy => policy.RequireAuthenticatedUser().RequireRole("Admin", "Teacher", "User"))
             .AddPolicy(AuthorizationPolicies.ScheduleManage, policy => policy.RequireAuthenticatedUser().RequireRole("Admin"))
             .AddPolicy(AuthorizationPolicies.SessionAudit, policy => policy.RequireAuthenticatedUser().RequireRole("Admin"))
