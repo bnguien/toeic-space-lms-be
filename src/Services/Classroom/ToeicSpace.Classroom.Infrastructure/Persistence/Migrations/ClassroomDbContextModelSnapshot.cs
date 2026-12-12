@@ -53,6 +53,140 @@ namespace ToeicSpace.Classroom.Infrastructure.Persistence.Migrations
                     b.ToTable("LmsOutboxMessages", (string)null);
                 });
 
+            modelBuilder.Entity("ToeicSpace.Classroom.Domain.Entities.AssignmentFile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("AssignmentId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("varchar(160)");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<bool>("IsInstruction")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<string>("ObjectKey")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("varchar(512)");
+
+                    b.Property<bool>("Removed")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid?>("SubmissionId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("UploadedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<Guid>("UploadedBy")
+                        .HasColumnType("char(36)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SubmissionId");
+
+                    b.HasIndex("AssignmentId", "UploadedBy", "IsInstruction", "SubmissionId");
+
+                    b.ToTable("AssignmentFiles", (string)null);
+                });
+
+            modelBuilder.Entity("ToeicSpace.Classroom.Domain.Entities.AssignmentStudentResult", b =>
+                {
+                    b.Property<Guid>("AssignmentId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("StudentId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid?>("EffectiveSubmissionId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Feedback")
+                        .HasMaxLength(2000)
+                        .HasColumnType("varchar(2000)");
+
+                    b.Property<DateTime?>("FeedbackAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<Guid?>("FeedbackBy")
+                        .HasColumnType("char(36)");
+
+                    b.HasKey("AssignmentId", "StudentId");
+
+                    b.HasIndex("EffectiveSubmissionId");
+
+                    b.ToTable("AssignmentStudentResults", (string)null);
+                });
+
+            modelBuilder.Entity("ToeicSpace.Classroom.Domain.Entities.AssignmentSubmission", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("AssignmentId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Feedback")
+                        .HasMaxLength(2000)
+                        .HasColumnType("varchar(2000)");
+
+                    b.Property<DateTime?>("FeedbackAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<Guid?>("FeedbackBy")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime?>("GradedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<Guid?>("GradedBy")
+                        .HasColumnType("char(36)");
+
+                    b.Property<bool>("IsLate")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<decimal?>("Score")
+                        .HasPrecision(7, 2)
+                        .HasColumnType("decimal(7,2)");
+
+                    b.Property<Guid>("StudentId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("SubmittedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssignmentId", "StudentId", "RequestId")
+                        .IsUnique();
+
+                    b.HasIndex("AssignmentId", "StudentId", "Version")
+                        .IsUnique();
+
+                    b.ToTable("AssignmentSubmissions", (string)null);
+                });
+
             modelBuilder.Entity("ToeicSpace.Classroom.Domain.Entities.AttendanceAudit", b =>
                 {
                     b.Property<Guid>("Id")
@@ -205,6 +339,9 @@ namespace ToeicSpace.Classroom.Infrastructure.Persistence.Migrations
                     b.Property<DateOnly?>("EndDate")
                         .HasColumnType("date");
 
+                    b.Property<int>("MaxStudents")
+                        .HasColumnType("int");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -254,6 +391,9 @@ namespace ToeicSpace.Classroom.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("ClassId")
                         .HasColumnType("char(36)");
 
+                    b.Property<DateTime?>("CloseAt")
+                        .HasColumnType("datetime(6)");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
@@ -275,13 +415,24 @@ namespace ToeicSpace.Classroom.Infrastructure.Persistence.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("varchar(16)");
 
+                    b.Property<int?>("MaxAttempts")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("MaxScore")
+                        .HasPrecision(7, 2)
+                        .HasColumnType("decimal(7,2)");
+
                     b.Property<DateTime?>("PublishedAt")
                         .HasColumnType("datetime(6)");
 
                     b.Property<int>("QuestionCount")
                         .HasColumnType("int");
 
-                    b.Property<Guid>("SourceId")
+                    b.Property<Guid>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid?>("SourceId")
                         .HasColumnType("char(36)");
 
                     b.Property<string>("SourceTitle")
@@ -311,7 +462,10 @@ namespace ToeicSpace.Classroom.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("ClassId", "Status", "DueAt");
 
-                    b.ToTable("ClassAssignments", (string)null);
+                    b.ToTable("ClassAssignments", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ClassAssignment_MaxAttempts", "`MaxAttempts` IS NULL OR `MaxAttempts` > 0");
+                        });
                 });
 
             modelBuilder.Entity("ToeicSpace.Classroom.Domain.Entities.ClassEnrollment", b =>
@@ -435,29 +589,6 @@ namespace ToeicSpace.Classroom.Infrastructure.Persistence.Migrations
                     b.ToTable("ClassRoomChanges", (string)null);
                 });
 
-            modelBuilder.Entity("ToeicSpace.Classroom.Domain.Entities.ClassroomMaterial", b =>
-                {
-                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("char(36)");
-                    b.Property<Guid>("ClassId").HasColumnType("char(36)");
-                    b.Property<Guid?>("ClassSessionId").HasColumnType("char(36)");
-                    b.Property<string>("ContentType").HasMaxLength(128).HasColumnType("varchar(128)");
-                    b.Property<DateTime>("CreatedAt").HasColumnType("datetime(6)");
-                    b.Property<Guid>("CreatedBy").HasColumnType("char(36)");
-                    b.Property<string>("Description").HasMaxLength(2000).HasColumnType("varchar(2000)");
-                    b.Property<string>("ExternalUrl").HasMaxLength(2048).HasColumnType("varchar(2048)");
-                    b.Property<string>("FileName").HasMaxLength(255).HasColumnType("varchar(255)");
-                    b.Property<string>("Kind").IsRequired().HasMaxLength(16).HasColumnType("varchar(16)");
-                    b.Property<string>("ObjectKey").HasMaxLength(512).HasColumnType("varchar(512)");
-                    b.Property<long?>("SizeBytes").HasColumnType("bigint");
-                    b.Property<string>("Status").IsRequired().HasMaxLength(16).HasColumnType("varchar(16)");
-                    b.Property<string>("Title").IsRequired().HasMaxLength(200).HasColumnType("varchar(200)");
-                    b.Property<DateTime>("UpdatedAt").HasColumnType("datetime(6)");
-                    b.HasKey("Id");
-                    b.HasIndex("ClassSessionId", "Status");
-                    b.HasIndex("ClassId", "Status", "CreatedAt");
-                    b.ToTable("ClassroomMaterials", (string)null);
-                });
-
             modelBuilder.Entity("ToeicSpace.Classroom.Domain.Entities.ClassSchedule", b =>
                 {
                     b.Property<Guid>("Id")
@@ -515,14 +646,6 @@ namespace ToeicSpace.Classroom.Infrastructure.Persistence.Migrations
                     b.HasIndex("ClassId", "EffectiveFrom", "EffectiveTo");
 
                     b.ToTable("ClassSchedules", (string)null);
-                });
-
-            modelBuilder.Entity("ToeicSpace.Classroom.Domain.Entities.ClassroomMaterial", b =>
-                {
-                    b.HasOne("ToeicSpace.Classroom.Domain.Entities.Class", null).WithMany()
-                        .HasForeignKey("ClassId").OnDelete(DeleteBehavior.Restrict).IsRequired();
-                    b.HasOne("ToeicSpace.Classroom.Domain.Entities.ClassSession", null).WithMany()
-                        .HasForeignKey("ClassSessionId").OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("ToeicSpace.Classroom.Domain.Entities.ClassScheduleAudit", b =>
@@ -697,6 +820,74 @@ namespace ToeicSpace.Classroom.Infrastructure.Persistence.Migrations
                     b.ToTable("ClassSessionAudits", (string)null);
                 });
 
+            modelBuilder.Entity("ToeicSpace.Classroom.Domain.Entities.ClassroomMaterial", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("ClassId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid?>("ClassSessionId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("ContentType")
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(2000)
+                        .HasColumnType("varchar(2000)");
+
+                    b.Property<string>("ExternalUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("varchar(2048)");
+
+                    b.Property<string>("FileName")
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<string>("ObjectKey")
+                        .HasMaxLength(512)
+                        .HasColumnType("varchar(512)");
+
+                    b.Property<long?>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClassSessionId", "Status");
+
+                    b.HasIndex("ClassId", "Status", "CreatedAt");
+
+                    b.ToTable("ClassroomMaterials", (string)null);
+                });
+
             modelBuilder.Entity("ToeicSpace.Classroom.Domain.Entities.GoogleOAuthAttempt", b =>
                 {
                     b.Property<string>("StateHash")
@@ -752,6 +943,60 @@ namespace ToeicSpace.Classroom.Infrastructure.Persistence.Migrations
                     b.HasKey("ClassId", "AssignmentId", "StudentId");
 
                     b.ToTable("GradebookReminders", (string)null);
+                });
+
+            modelBuilder.Entity("ToeicSpace.Classroom.Domain.Entities.InstantMeeting", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("ClassId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<bool>("ConferenceEndConfirmed")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<bool>("ConferenceObserved")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<Guid>("ConnectionId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("EndedAt")
+                        .IsConcurrencyToken()
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("MeetingUrl")
+                        .IsConcurrencyToken()
+                        .HasMaxLength(512)
+                        .HasColumnType("varchar(512)");
+
+                    b.Property<Guid?>("OpenClassId")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("char(36)")
+                        .HasComputedColumnSql("IF(`EndedAt` IS NULL, `ClassId`, NULL)", true);
+
+                    b.Property<string>("SpaceName")
+                        .HasMaxLength(256)
+                        .HasColumnType("varchar(256)");
+
+                    b.Property<Guid>("TeacherId")
+                        .HasColumnType("char(36)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OpenClassId")
+                        .IsUnique();
+
+                    b.HasIndex("TeacherId");
+
+                    b.HasIndex("ClassId", "CreatedAt");
+
+                    b.ToTable("InstantMeetings", (string)null);
                 });
 
             modelBuilder.Entity("ToeicSpace.Classroom.Domain.Entities.Room", b =>
@@ -994,6 +1239,43 @@ namespace ToeicSpace.Classroom.Infrastructure.Persistence.Migrations
                     b.ToTable("TeacherReadModels", (string)null);
                 });
 
+            modelBuilder.Entity("ToeicSpace.Classroom.Domain.Entities.AssignmentFile", b =>
+                {
+                    b.HasOne("ToeicSpace.Classroom.Domain.Entities.ClassAssignment", null)
+                        .WithMany()
+                        .HasForeignKey("AssignmentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ToeicSpace.Classroom.Domain.Entities.AssignmentSubmission", null)
+                        .WithMany("Files")
+                        .HasForeignKey("SubmissionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("ToeicSpace.Classroom.Domain.Entities.AssignmentStudentResult", b =>
+                {
+                    b.HasOne("ToeicSpace.Classroom.Domain.Entities.ClassAssignment", null)
+                        .WithMany()
+                        .HasForeignKey("AssignmentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ToeicSpace.Classroom.Domain.Entities.AssignmentSubmission", null)
+                        .WithMany()
+                        .HasForeignKey("EffectiveSubmissionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("ToeicSpace.Classroom.Domain.Entities.AssignmentSubmission", b =>
+                {
+                    b.HasOne("ToeicSpace.Classroom.Domain.Entities.ClassAssignment", null)
+                        .WithMany()
+                        .HasForeignKey("AssignmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("ToeicSpace.Classroom.Domain.Entities.AttendanceAudit", b =>
                 {
                     b.HasOne("ToeicSpace.Classroom.Domain.Entities.ClassSession", null)
@@ -1122,6 +1404,20 @@ namespace ToeicSpace.Classroom.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("ToeicSpace.Classroom.Domain.Entities.ClassroomMaterial", b =>
+                {
+                    b.HasOne("ToeicSpace.Classroom.Domain.Entities.Class", null)
+                        .WithMany()
+                        .HasForeignKey("ClassId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ToeicSpace.Classroom.Domain.Entities.ClassSession", null)
+                        .WithMany()
+                        .HasForeignKey("ClassSessionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("ToeicSpace.Classroom.Domain.Entities.GradebookPublication", b =>
                 {
                     b.HasOne("ToeicSpace.Classroom.Domain.Entities.Class", null)
@@ -1136,6 +1432,21 @@ namespace ToeicSpace.Classroom.Infrastructure.Persistence.Migrations
                     b.HasOne("ToeicSpace.Classroom.Domain.Entities.Class", null)
                         .WithMany()
                         .HasForeignKey("ClassId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ToeicSpace.Classroom.Domain.Entities.InstantMeeting", b =>
+                {
+                    b.HasOne("ToeicSpace.Classroom.Domain.Entities.Class", null)
+                        .WithMany()
+                        .HasForeignKey("ClassId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ToeicSpace.Classroom.Domain.Entities.TeacherReadModel", null)
+                        .WithMany()
+                        .HasForeignKey("TeacherId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
@@ -1167,6 +1478,11 @@ namespace ToeicSpace.Classroom.Infrastructure.Persistence.Migrations
                         .HasForeignKey("TeacherId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("ToeicSpace.Classroom.Domain.Entities.AssignmentSubmission", b =>
+                {
+                    b.Navigation("Files");
                 });
 
             modelBuilder.Entity("ToeicSpace.Classroom.Domain.Entities.Class", b =>

@@ -26,11 +26,7 @@ public enum LmsActivity
     AccountUnlocked,
     PasswordChanged,
     RoleChanged,
-    TuitionCreated,
-    TuitionPaymentRecorded,
-    TuitionWaived,
-    ReconciliationRequired,
-    GrammarCommentReplied,
+    GrammarCommentReplied = 25,
     GradePublished,
     GradeUnpublished,
     AssignmentOverdue,
@@ -39,15 +35,17 @@ public enum LmsActivity
     AssignmentPublished,
     ClassPaused,
     ClassResumed,
+    AssignmentFilesSubmitted,
+    AssignmentFeedbackPublished,
+    InstantMeetingStarted,
+    InstantMeetingEnded,
 }
 
 // Recipient IDs are Identity subjects. Detail contains only user-visible context.
 public sealed record LmsActivityIntegrationEvent(LmsActivity Activity, Guid[] RecipientIds,
     Guid? RelatedEntityId, string Detail) : IIntegrationEvent
 {
+    public string? NavigationPath { get; init; }
     public Guid Id { get; init; } = Guid.NewGuid();
     public DateTime OccurredOn { get; init; } = DateTime.UtcNow;
 }
-
-public sealed record PaymentReconciliationRequested(Guid Id, DateTime OccurredOn, Guid TransactionId)
-    : IIntegrationEvent;

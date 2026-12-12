@@ -14,4 +14,6 @@ public sealed record GradebookAttemptDto(
     int ListeningScore,
     int ReadingScore,
     int TotalCorrect,
-    int TotalQuestions);
+    int TotalQuestions,
+    Guid? AssignmentId,
+    AttemptStatus Status);

@@ -35,7 +35,9 @@ public sealed class StartTestAttemptHandler : IRequestHandler<StartTestAttemptCo
 
     public async Task<AttemptDto> Handle(StartTestAttemptCommand request, CancellationToken cancellationToken)
     {
-        var owner = _access.RequireLearner();
+        var owner = request.Assignment?.StudentId ?? _access.RequireLearner();
+        var assignmentId = request.Assignment?.AssignmentId;
+        var fenceKey = assignmentId ?? request.TestId;
         var mode = request.Mode!.Value;
         IReadOnlyList<ToeicPart> parts = mode == AttemptMode.FullTest
             ? AttemptParts.All
@@ -44,7 +46,7 @@ public sealed class StartTestAttemptHandler : IRequestHandler<StartTestAttemptCo
         // Cheap resume path before any external media work.
         if (!request.Restart)
         {
-            var resumed = await TryResumeAsync(owner, request.TestId, cancellationToken);
+            var resumed = await TryResumeAsync(owner, request.TestId, assignmentId, cancellationToken);
 
             if (resumed is not null)
             {
@@ -66,10 +68,11 @@ public sealed class StartTestAttemptHandler : IRequestHandler<StartTestAttemptCo
             "Prepared media for test {TestId} ({Mode}, {QuestionCount} questions) in {ElapsedMs}ms",
             request.TestId, mode, before.Order.Count, watch.ElapsedMilliseconds);
 
-        return await _context.ExecuteAttemptUpdateAsync(owner, request.TestId, async () =>
+        return await _context.ExecuteAttemptUpdateAsync(owner, fenceKey, async () =>
         {
-            var state = await _access.FenceAsync(owner, request.TestId, cancellationToken);
-            var active = await _access.InProgressFor(owner, request.TestId).SingleOrDefaultAsync(cancellationToken);
+            var closeAt = await _access.EnsureAssignmentOpenAsync(assignmentId, cancellationToken);
+            var state = await _access.FenceAsync(owner, fenceKey, cancellationToken);
+            var active = await _access.InProgressFor(owner, request.TestId, assignmentId).SingleOrDefaultAsync(cancellationToken);
 
             if (active is not null)
             {
@@ -84,10 +87,11 @@ public sealed class StartTestAttemptHandler : IRequestHandler<StartTestAttemptCo
                 else
                 {
                     // Another request started the test meanwhile: resume it.
-                    return await ResumeAsync(active, cancellationToken);
+                    return await ResumeAsync(active, closeAt, cancellationToken);
                 }
             }
 
+            await _access.EnsureAssignmentAttemptAvailableAsync(request.Assignment, request.TestId, isTest: true, cancellationToken);
             await _context.LockAttemptTestAsync(request.TestId, cancellationToken);
             await _context.LockPracticeContentAsync(before.Order, cancellationToken);
             var current = await _sources.ReadTestAsync(request.TestId, parts, cancellationToken);
@@ -100,6 +104,7 @@ public sealed class StartTestAttemptHandler : IRequestHandler<StartTestAttemptCo
 
             var test = current.Test!;
             var (questions, passages) = AttemptSnapshotFactory.Capture(current, current.Order, media);
+            _access.EnsureBeforeClose(closeAt);
             var attempt = AttemptSnapshotFactory.Add(_context, new NewAttempt(
                 owner,
                 test.Id,
@@ -109,7 +114,7 @@ public sealed class StartTestAttemptHandler : IRequestHandler<StartTestAttemptCo
                 new AttemptSnapshotDocument(null, passages, AttemptSnapshotFactory.Source(test)),
                 questions,
                 mode == AttemptMode.FullTest ? test.DurationMinutes * 60 : null,
-                _access.Now));
+                _access.Now, assignmentId));
 
             await _context.SaveChangesAsync(cancellationToken);
 
@@ -121,11 +126,12 @@ public sealed class StartTestAttemptHandler : IRequestHandler<StartTestAttemptCo
         }, cancellationToken);
     }
 
-    private async Task<AttemptDto?> TryResumeAsync(Guid owner, Guid testId, CancellationToken cancellationToken)
+    private async Task<AttemptDto?> TryResumeAsync(Guid owner, Guid testId, Guid? assignmentId, CancellationToken cancellationToken)
     {
         var exists = await _context.ToeicAttempts
             .AsNoTracking()
             .AnyAsync(attempt => attempt.UserId == owner
+                && attempt.AssignmentId == assignmentId
                 && attempt.TestId == testId
                 && attempt.Status == AttemptStatus.InProgress, cancellationToken);
 
@@ -134,10 +140,11 @@ public sealed class StartTestAttemptHandler : IRequestHandler<StartTestAttemptCo
             return null;
         }
 
-        return await _context.ExecuteAttemptUpdateAsync(owner, testId, async () =>
+        return await _context.ExecuteAttemptUpdateAsync(owner, assignmentId ?? testId, async () =>
         {
-            var state = await _access.FenceAsync(owner, testId, cancellationToken);
-            var active = await _access.InProgressFor(owner, testId).SingleOrDefaultAsync(cancellationToken);
+            var closeAt = await _access.EnsureAssignmentOpenAsync(assignmentId, cancellationToken);
+            var state = await _access.FenceAsync(owner, assignmentId ?? testId, cancellationToken);
+            var active = await _access.InProgressFor(owner, testId, assignmentId).SingleOrDefaultAsync(cancellationToken);
 
             if (active is null)
             {
@@ -150,12 +157,13 @@ public sealed class StartTestAttemptHandler : IRequestHandler<StartTestAttemptCo
                 return null;
             }
 
-            return await ResumeAsync(active, cancellationToken);
+            return await ResumeAsync(active, closeAt, cancellationToken);
         }, cancellationToken);
     }
 
-    private async Task<AttemptDto> ResumeAsync(ToeicAttempt attempt, CancellationToken cancellationToken)
+    private async Task<AttemptDto> ResumeAsync(ToeicAttempt attempt, DateTime? closeAt, CancellationToken cancellationToken)
     {
+        _access.EnsureBeforeClose(closeAt);
         attempt.LastActivityAt = _access.Now;
         await _context.SaveChangesAsync(cancellationToken);
 

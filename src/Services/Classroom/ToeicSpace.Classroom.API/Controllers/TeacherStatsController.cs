@@ -1,3 +1,4 @@
+using ToeicSpace.Classroom.API.Security;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -12,7 +13,7 @@ namespace ToeicSpace.Classroom.API.Controllers;
 /// <summary>Figures for the teacher workspace: stats per period and quick numbers for each class card.</summary>
 [ApiController]
 [Route("api/v1/teachers/me")]
-[Authorize(Roles = "Teacher")]
+[Authorize(Policy = AuthorizationPolicies.TeachingSelf)]
 public sealed class TeacherStatsController(ISender sender) : ControllerBase
 {
     private Guid TeacherId => Guid.TryParse(User.FindFirst(AccessTokenDefaults.SubjectClaim)?.Value, out var id)

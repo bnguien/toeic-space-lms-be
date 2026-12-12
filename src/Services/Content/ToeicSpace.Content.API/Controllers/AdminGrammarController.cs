@@ -1,3 +1,4 @@
+using ToeicSpace.Content.API.Security;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -10,7 +11,7 @@ namespace ToeicSpace.Content.API.Controllers;
 /// <summary>Admin import of the grammar bundle built by scripts/grammar_data_pipeline.py (data/grammar).</summary>
 [ApiController]
 [Route("api/v1/grammar/admin")]
-[Authorize(Policy = "Admin")]
+[Authorize(Policy = AuthorizationPolicies.ContentManage)]
 public sealed class AdminGrammarController(ISender sender) : ControllerBase
 {
     private const long MaxRequestBytes =

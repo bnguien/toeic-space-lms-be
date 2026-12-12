@@ -13,7 +13,7 @@ public sealed class GetPracticePoolHandler(
     public async Task<PracticePoolDto> Handle(GetPracticePoolQuery request, CancellationToken ct)
     {
         await access.EnsureStaffAsync(request.ClassId, request.ActorId, request.IsAdmin, ct);
-        var used = await AssignmentSource.UsedPracticeSetsAsync(assignments, request.ClassId, ct);
+        var used = await assignments.ListUsedPracticeSetIdsAsync(request.ClassId, ct);
         return await catalog.GetPracticePoolAsync(request.Part, request.Levels, used, ct);
     }
 }

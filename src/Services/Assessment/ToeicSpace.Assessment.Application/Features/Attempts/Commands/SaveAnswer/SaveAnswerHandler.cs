@@ -17,7 +17,7 @@ public sealed class SaveAnswerHandler : IRequestHandler<SaveAnswerCommand, Saved
     }
 
     public Task<SavedAnswerDto> Handle(SaveAnswerCommand request, CancellationToken cancellationToken)
-        => _access.MutateAsync(request.AttemptId, async (attempt, _) =>
+        => _access.MutateAsync(request.AttemptId, async (attempt, _, closeAt) =>
         {
             if (_access.IsTimeUp(attempt))
             {
@@ -83,6 +83,7 @@ public sealed class SaveAnswerHandler : IRequestHandler<SaveAnswerCommand, Saved
             answer.LastMutationId = request.MutationId;
             answer.TimeSpentSeconds = (int)Math.Min(int.MaxValue, (long)answer.TimeSpentSeconds + (request.TimeSpentSeconds ?? 0));
             attempt.LastActivityAt = _access.Now;
+            _access.EnsureBeforeClose(closeAt);
             await _context.SaveChangesAsync(cancellationToken);
 
             return Saved(row.Id, answer, attempt);

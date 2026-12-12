@@ -1,3 +1,4 @@
+using ToeicSpace.Classroom.API.Security;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -10,7 +11,7 @@ using ToeicSpace.Classroom.Domain.Exceptions;
 namespace ToeicSpace.Classroom.API.Controllers;
 
 [ApiController]
-[Authorize(Roles = "User")]
+[Authorize(Policy = AuthorizationPolicies.LearningReadOwn)]
 public sealed class StudentWorkspaceController(ISender sender) : ControllerBase
 {
     private Guid StudentId => Guid.TryParse(User.FindFirst(AccessTokenDefaults.SubjectClaim)?.Value, out var id)

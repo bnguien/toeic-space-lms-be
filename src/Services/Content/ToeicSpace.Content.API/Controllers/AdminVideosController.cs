@@ -1,3 +1,4 @@
+using ToeicSpace.Content.API.Security;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -11,7 +12,7 @@ namespace ToeicSpace.Content.API.Controllers;
 /// <summary>Admin import of <c>data/videos</c> (catalog.json, subtitles-NN.json.gz).</summary>
 [ApiController]
 [Route("api/v1/videos/admin")]
-[Authorize(Policy = "Admin")]
+[Authorize(Policy = AuthorizationPolicies.ContentManage)]
 public sealed class AdminVideosController(ISender sender) : ControllerBase
 {
     private const long MaxRequestBytes = (long)ImportVideoDataCommand.MaxFiles * ImportVideoDataCommand.MaxFileBytes + 64 * 1024;

@@ -21,11 +21,13 @@ public static class GradebookCalculator
         Math.Round(Math.Clamp(value, 0d, 100d), 1, MidpointRounding.AwayFromZero);
 
     public static IReadOnlyList<AssessmentAttempt> AttemptsFor(
-        ClassAssignmentRef assignment, IEnumerable<AssessmentAttempt> attempts) =>
-        attempts.Where(a => a.StartTime >= assignment.AvailableFrom
+        ClassAssignmentRef assignment, Guid studentId, IEnumerable<AssessmentAttempt> attempts) =>
+        attempts.Where(a => a.UserId == studentId && a.AssignmentId == assignment.AssignmentId
+                && a.Status == "Completed" && a.EndTime.HasValue
+                && a.StartTime >= assignment.AvailableFrom
                 && (assignment.Kind == AssignmentKind.Test
-                    ? a.TestId == assignment.SourceId
-                    : a.PracticeSetId == assignment.SourceId))
+                    ? a.TestId == assignment.SourceId && a.PracticeSetId == null
+                    : a.PracticeSetId == assignment.SourceId && a.TestId == null))
             .ToList();
 
     /// <summary>The official attempt is the best score; ties go to the earliest submission.</summary>
@@ -39,10 +41,10 @@ public static class GradebookCalculator
         !studentView || !assignment.RequiresPublication || published;
 
     public static GradebookCellDto BuildCell(
-        ClassAssignmentRef assignment, IReadOnlyList<AssessmentAttempt> studentAttempts, DateTime now,
+        ClassAssignmentRef assignment, Guid studentId, IReadOnlyList<AssessmentAttempt> studentAttempts, DateTime now,
         bool published, bool studentView)
     {
-        var matched = AttemptsFor(assignment, studentAttempts);
+        var matched = AttemptsFor(assignment, studentId, studentAttempts);
         var official = Official(matched);
         if (official is null)
         {
@@ -61,6 +63,31 @@ public static class GradebookCalculator
             official.SubmittedAt, matched.Count);
     }
 
+    private static GradebookCellDto BuildFileCell(ClassAssignmentRef assignment, Guid studentId,
+        IReadOnlyList<FileGradebookEntry> entries, DateTime now, bool published, bool studentView)
+    {
+        var submissions = entries.Where(e => e.StudentId == studentId && e.AssignmentId == assignment.AssignmentId).ToList();
+        var latest = submissions.MaxBy(e => e.Version);
+        var effective = submissions.SingleOrDefault(e => e.IsEffective && e.Score.HasValue);
+        var visible = effective is not null && (!studentView || (published && effective.IsPublished));
+        var shown = visible ? effective : latest;
+        var maxScore = assignment.MaxScore ?? 100m;
+        var status = latest is null
+            ? assignment.DueAt < now ? CellStatus.Overdue : CellStatus.NotStarted
+            : visible
+                ? effective!.IsLate ? CellStatus.Late : CellStatus.Completed
+                : CellStatus.Submitted;
+        var score = visible ? effective!.Score : null;
+        var gradingStatus = latest is null ? null :
+            visible ? published ? "Published" : "GradedUnpublished" :
+            studentView ? "AwaitingResult" : latest.Score.HasValue ? "GradedNotSelected" : "Ungraded";
+        return new(assignment.AssignmentId, status,
+            score is { } points ? Percent((double)(points * 100m / maxScore)) : null,
+            null, null, null, null, shown is null ? null : DateTime.SpecifyKind(shown.SubmittedAt, DateTimeKind.Utc), 0,
+            score, maxScore, visible ? effective!.SubmissionId : null, latest?.SubmissionId, submissions.Count,
+            gradingStatus, shown?.IsLate, latest is not null && !studentView ? latest.Score.HasValue : null);
+    }
+
     /// <summary>(Present + Late) / (Present + Late + Absent) as a percentage; Excused is excluded. Null without data.</summary>
     public static double? AttendanceRate(AttendanceCounts counts)
     {
@@ -74,15 +101,17 @@ public static class GradebookCalculator
         return scored.Count == 0 ? null : Percent(scored.Average());
     }
 
-    public static bool IsCompleted(CellStatus status) => status is CellStatus.Completed or CellStatus.Late or CellStatus.Pending;
+    public static bool IsCompleted(CellStatus status) => status is CellStatus.Completed or CellStatus.Late or CellStatus.Pending or CellStatus.Submitted;
 
     public static GradebookRowDto BuildRow(
         GradebookStudent student, IReadOnlyList<ClassAssignmentRef> assignments,
         IReadOnlyList<AssessmentAttempt> studentAttempts, AttendanceCounts attendance, DateTime now,
-        IReadOnlySet<Guid> published, bool studentView)
+        IReadOnlySet<Guid> published, bool studentView, IReadOnlyList<FileGradebookEntry>? fileResults = null)
     {
         var cells = assignments
-            .Select(a => BuildCell(a, studentAttempts, now, published.Contains(a.AssignmentId), studentView))
+            .Select(a => a.Kind == AssignmentKind.FileAssignment
+                ? BuildFileCell(a, student.StudentId, fileResults ?? [], now, published.Contains(a.AssignmentId), studentView)
+                : BuildCell(a, student.StudentId, studentAttempts, now, published.Contains(a.AssignmentId), studentView))
             .ToList();
         var completed = cells.Count(c => IsCompleted(c.Status));
         return new(student.StudentId, student.Name, student.Email, assignments.Count, completed,
@@ -100,7 +129,7 @@ public static class GradebookCalculator
             return new GradebookAssignmentDto(a.AssignmentId, a.Title, a.Kind, a.DueAt, a.RequiresPublication,
                 !a.RequiresPublication || published.Contains(a.AssignmentId),
                 cells.Count(c => IsCompleted(c.Status)), cells.Count(c => c.Status == CellStatus.Overdue),
-                Average(cells.Select(c => c.ScorePercent)));
+                Average(cells.Select(c => c.ScorePercent)), a.MaxScore);
         }).ToList();
 
     public static GradebookSummaryDto BuildSummary(

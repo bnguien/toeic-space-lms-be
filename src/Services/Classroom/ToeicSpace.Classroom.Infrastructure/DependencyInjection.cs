@@ -1,3 +1,5 @@
+using ToeicSpace.BuildingBlocks.Messaging.Events;
+using ToeicSpace.Classroom.Application.Features.Enrollments.Commands.ImportStudents;
 using ToeicSpace.BuildingBlocks.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -40,6 +42,8 @@ public static class DependencyInjection
         services.AddScoped<ITeacherReadRepository, TeacherReadRepository>();
         services.AddScoped<IStudentReadRepository, StudentReadRepository>();
         services.AddScoped<IEnrollmentRepository, EnrollmentRepository>();
+        services.AddScoped<EnrollmentImportRowProcessor>();
+        services.AddScoped<IEnrollmentImportRowExecutor, ScopedEnrollmentImportRowExecutor>();
         services.AddScoped<IAttendanceRepository, AttendanceRepository>();
         services.AddScoped<IStudentConflictDetector, StudentConflictDetector>();
         services.AddScoped<IEnrollmentConflictPreviewService, EnrollmentConflictPreviewService>();
@@ -50,6 +54,8 @@ public static class DependencyInjection
         services.AddScoped<ClassroomDemoSeeder>();
         services.AddHttpClient("GoogleMeet", client => client.Timeout = TimeSpan.FromSeconds(30));
         services.AddScoped<GoogleMeetOperations>();
+        services.AddScoped<IInstantMeetingProvider>(sp => sp.GetRequiredService<GoogleMeetOperations>());
+        services.AddScoped<IInstantMeetingRepository, InstantMeetingRepository>();
         services.AddScoped<IGoogleMeetOperations>(sp => sp.GetRequiredService<GoogleMeetOperations>());
         services.AddScoped<GoogleMeetProvisioningJob>();
         if (enableJobs)
@@ -78,14 +84,24 @@ public static class DependencyInjection
             BaseUrl = config["Assessment:BaseUrl"],
             InternalApiKey = config["InternalApi:Key"]
         });
-        services.AddHttpClient<IAssessmentResultsClient, AssessmentResultsClient>(c => c.Timeout = TimeSpan.FromSeconds(15));
+        services.AddTransient<AssessmentResilienceHandler>();
+        services.AddHttpClient<IAssessmentResultsClient, AssessmentResultsClient>(c => c.Timeout = AssessmentResultsClient.RequestBudget)
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+            .AddHttpMessageHandler<AssessmentResilienceHandler>();
         services.AddScoped<IClassAssignmentRepository, ClassAssignmentRepository>();
+        services.AddScoped<IAssignmentWorkRepository, AssignmentWorkRepository>();
+        services.AddHttpClient<IAssessmentAssignmentAttemptsClient, AssessmentAssignmentAttemptsClient>(
+                client => client.Timeout = AssessmentCatalogClient.RequestBudget)
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+            .AddHttpMessageHandler<AssessmentResilienceHandler>();
         services.AddScoped<ITeacherStatsReader, TeacherStatsReader>();
         services.Configure<AssessmentOptions>(config.GetSection(AssessmentOptions.SectionName));
         services.Configure<PracticeAppOptions>(config.GetSection(PracticeAppOptions.SectionName));
         services.AddHttpContextAccessor();
         services.AddHttpClient<IAssessmentCatalogClient, AssessmentCatalogClient>(client =>
-            client.Timeout = TimeSpan.FromSeconds(10));
+            client.Timeout = AssessmentCatalogClient.RequestBudget)
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+            .AddHttpMessageHandler<AssessmentResilienceHandler>();
         services.AddSingleton<IPracticeAppLinks, PracticeAppLinks>();
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton(_ => TimeZoneInfo.FindSystemTimeZoneById(
@@ -100,7 +116,7 @@ public static class DependencyInjection
         services.AddHostedService(sp => sp.GetRequiredService<TeacherSynchronizationRequester>());
         services.AddHostedService<StudentSynchronizationRequester>();
         if (enableJobs) services.AddHostedService<ClassAutoStartJob>();
-        services.AddHostedService<LmsOutboxDispatcher<ClassroomDbContext>>();
+        services.AddHostedService<LmsOutboxDispatcher<ClassroomDbContext, LmsActivityIntegrationEvent>>();
         return services;
     }
 }

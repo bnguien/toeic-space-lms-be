@@ -13,6 +13,9 @@ public sealed class ClassRuleException(string code, string message, int statusCo
 
     public static ClassRuleException AssignmentNotFound() => new("assignment_not_found", "Assignment not found.", 404);
 
+    public static ClassRuleException AssignmentSourceUnavailable() =>
+        new("assignment_source_unavailable", "The test or practice set does not exist or is not published.");
+
     public static ClassRuleException InvalidState() => new("invalid_state", "Operation is not allowed in this class state.", 409);
 
     /// <summary>A 400 whose <c>errors</c> lists every failing parameter; the message repeats the first failure.</summary>

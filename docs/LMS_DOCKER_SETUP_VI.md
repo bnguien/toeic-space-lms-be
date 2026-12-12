@@ -1,6 +1,6 @@
 # Chạy TOEICSpace LMS bằng Docker
 
-Hướng dẫn này dành cho môi trường phát triển local. Docker Compose chạy API Gateway, năm service Identity, Classroom, Assessment, Content, Payment, năm database MySQL, RabbitMQ và Redis. Frontend chạy riêng bằng Vite.
+Hướng dẫn này dành cho môi trường phát triển local. Docker Compose chạy API Gateway, năm service Identity, Classroom, Assessment, Content, Notification, năm database MySQL, RabbitMQ và Redis. Frontend chạy riêng bằng Vite.
 
 ## 1. Chuẩn bị
 
@@ -21,7 +21,7 @@ test -f .env || cp .env.example .env
 | Nhóm | Cấu hình cần kiểm tra |
 |---|---|
 | Môi trường local | `ASPNETCORE_ENVIRONMENT=Development`, `API_GATEWAY_PORT=15050`. Script sử dụng Compose project `toeic-space-lms-be`. |
-| MySQL | Với từng tiền tố `IDENTITY`, `CLASSROOM`, `ASSESSMENT`, `CONTENT`, `PAYMENT`, điền đủ `*_DB_NAME`, `*_DB_USER`, `*_DB_PASSWORD`, `*_DB_ROOT_PASSWORD`, `*_DB_PORT`. |
+| MySQL | Với từng tiền tố `IDENTITY`, `CLASSROOM`, `ASSESSMENT`, `CONTENT`, `NOTIFICATION`, điền đủ `*_DB_NAME`, `*_DB_USER`, `*_DB_PASSWORD`, `*_DB_ROOT_PASSWORD`, `*_DB_PORT`. |
 | RabbitMQ và Redis | Điền `RABBITMQ_USER`, `RABBITMQ_PASSWORD` và giữ các cổng từ mẫu nếu còn trống. Nếu project cũ dùng cổng host `15672` cho RabbitMQ Management, lấy một cổng trống khác cho `RABBITMQ_PORT`, ví dụ `15673`. |
 | JWT | Giữ cặp `JWT_ISSUER` và `JWT_AUDIENCE` của LMS. Điền `JWT_PRIVATE_KEY` và `JWT_PUBLIC_KEY` từ **cùng một lần** tạo khóa. |
 | OTP | Điền `IDENTITY_OTP_HMAC_SECRET` bằng chuỗi ngẫu nhiên, chẳng hạn đầu ra của `openssl rand -hex 32`. Lưu để dùng lại. |
@@ -43,7 +43,7 @@ Cổng MySQL trong `.env` là cổng trên máy host. Các API và migration tro
 | Xác thực email, gửi lại OTP và đặt lại mật khẩu | `SMTP_SERVER`, `SMTP_PORT`, `SMTP_SENDER_EMAIL`, `SMTP_PASSWORD`, `SMTP_SENDER_NAME`, `SMTP_SUPPORT_EMAIL`. Identity dùng địa chỉ gửi để đăng nhập SMTP. Dùng cổng STARTTLS của nhà cung cấp, thường là 587. |
 | Upload avatar và nội dung | `R2_ENDPOINT`, `R2_ACCESS_KEY`, `R2_SECRET_KEY`, `R2_BUCKET_NAME`. Dùng bucket và tài khoản thử nghiệm. |
 | Google Meet | `GOOGLE_MEET_CLIENT_ID`, `GOOGLE_MEET_CLIENT_SECRET`, `GOOGLE_MEET_REDIRECT_URI`, `GOOGLE_MEET_ENCRYPTION_KEY`. URI callback phải khớp với cấu hình OAuth. Giữ khóa mã hóa nếu cần đọc lại thông tin kết nối đã lưu. |
-| SePay | `SEPAY_BANK`, `SEPAY_ACCOUNT_NUMBER`, `SEPAY_WEBHOOK_API_KEY`. Đường dẫn webhook qua Gateway là `/payment/api/v1/webhooks/sepay`. Để SePay gọi được từ bên ngoài, dùng URL môi trường thử nghiệm mà SePay truy cập được. |
+| Kích hoạt tài khoản | Email chứa mật khẩu tạm. `ACTIVATION_LIFETIME_HOURS` mặc định 24. Cấu hình SMTP và địa chỉ hỗ trợ của trung tâm. |
 
 Compose đọc `.env` khi truyền `--env-file .env`. Container chỉ nhận các biến được khai báo cho service đó trong `docker-compose.yml`. Biến đã export trong terminal được ưu tiên hơn giá trị cùng tên trong file. Khi thêm một biến mới theo quy ước hiện tại, thêm mapping vào đúng service trong Compose.
 

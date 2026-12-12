@@ -26,9 +26,9 @@ public sealed class ChangeAssignmentStatusHandler(
         if (entity.Status == request.Status) return entity.ToDto();
 
         // The source may have been archived since it was linked; never publish work students cannot open.
-        if (request.Status == AssignmentStatus.Published &&
-            await catalog.GetPublishedSourceAsync(entity.Kind, entity.SourceId, ct) is null)
-            throw AssignmentSource.Unavailable();
+        if (request.Status == AssignmentStatus.Published && entity.Kind != AssignmentKind.FileAssignment &&
+            await catalog.GetPublishedSourceAsync(entity.Kind, entity.SourceId!.Value, ct) is null)
+            throw ClassRuleException.AssignmentSourceUnavailable();
 
         var now = clock.GetUtcNow().UtcDateTime;
         entity.SetStatus(request.Status, now);

@@ -44,15 +44,23 @@ namespace ToeicSpace.Assessment.Infrastructure.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("char(36)");
 
+                    b.Property<Guid?>("ActiveAssignmentId")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("char(36)")
+                        .HasComputedColumnSql("CASE WHEN `Status` = 'InProgress' THEN `AssignmentId` ELSE NULL END", true);
+
                     b.Property<Guid?>("ActivePracticeSetId")
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("char(36)")
-                        .HasComputedColumnSql("CASE WHEN `Status` = 'InProgress' THEN `PracticeSetId` ELSE NULL END", true);
+                        .HasComputedColumnSql("CASE WHEN `Status` = 'InProgress' AND `AssignmentId` IS NULL THEN `PracticeSetId` ELSE NULL END", true);
 
                     b.Property<Guid?>("ActiveTestId")
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("char(36)")
-                        .HasComputedColumnSql("CASE WHEN `Status` = 'InProgress' THEN `TestId` ELSE NULL END", true);
+                        .HasComputedColumnSql("CASE WHEN `Status` = 'InProgress' AND `AssignmentId` IS NULL THEN `TestId` ELSE NULL END", true);
+
+                    b.Property<Guid?>("AssignmentId")
+                        .HasColumnType("char(36)");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
@@ -143,11 +151,16 @@ namespace ToeicSpace.Assessment.Infrastructure.Data.Migrations
 
                     b.HasIndex("UserId");
 
+                    b.HasIndex("UserId", "ActiveAssignmentId")
+                        .IsUnique();
+
                     b.HasIndex("UserId", "ActivePracticeSetId")
                         .IsUnique();
 
                     b.HasIndex("UserId", "ActiveTestId")
                         .IsUnique();
+
+                    b.HasIndex("UserId", "AssignmentId");
 
                     b.HasIndex("UserId", "StartTime");
 

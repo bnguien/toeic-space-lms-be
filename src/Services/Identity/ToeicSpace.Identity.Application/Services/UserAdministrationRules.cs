@@ -68,11 +68,10 @@ public static class UserAdministrationRules
         => TryParseName(value, out role);
 
     /// <summary>
-    /// Administrators can only switch between Active and Suspended.
-    /// Inactive means "email not verified" and is reserved for registration.
+    /// Activation through email is handled separately from administrator status changes.
     /// </summary>
     public static bool TryParseAssignableStatus(string? value, out UserStatus status)
-        => TryParseName(value, out status) && status is UserStatus.Active or UserStatus.Suspended;
+        => TryParseName(value, out status) && status is UserStatus.Active or UserStatus.Inactive or UserStatus.Suspended;
 
     public static bool TryParseStatus(string? value, out UserStatus status)
         => TryParseName(value, out status);

@@ -2,12 +2,11 @@ using Microsoft.Extensions.Logging;
 using ToeicSpace.Classroom.Application.DTOs.Enrollments;
 using ToeicSpace.Classroom.Application.Interfaces.Repositories;
 using ToeicSpace.Classroom.Application.Interfaces.Services;
-using ToeicSpace.Classroom.Application.Features.Enrollments.Commands.EnrollStudent;
 using ToeicSpace.Classroom.Domain.Exceptions;
 
 namespace ToeicSpace.Classroom.Application.Features.Enrollments.Commands.ImportStudents;
 
-public sealed class ImportStudentsHandler(IClassRepository classes, IServiceScopeFactory scopeFactory,
+public sealed class ImportStudentsHandler(IClassRepository classes, IEnrollmentImportRowExecutor rowExecutor,
     ILogger<ImportStudentsHandler> logger) : IRequestHandler<ImportStudentsCommand, ImportStudentsResult>
 {
     public async Task<ImportStudentsResult> Handle(ImportStudentsCommand request, CancellationToken ct)
@@ -20,7 +19,6 @@ public sealed class ImportStudentsHandler(IClassRepository classes, IServiceScop
         foreach (var row in request.Rows)
         {
             ct.ThrowIfCancellationRequested();
-            Guid? studentId = null;
             if (row.ErrorCode is not null)
             {
                 results.Add(Failed(row, null, row.ErrorCode, "Student identifier is missing."));
@@ -38,39 +36,13 @@ public sealed class ImportStudentsHandler(IClassRepository classes, IServiceScop
                 continue;
             }
 
-            // Each row gets a fresh DbContext so a failed SaveChanges cannot affect subsequent rows.
-            await using var scope = scopeFactory.CreateAsyncScope();
-            try
-            {
-                if (row.Email is not null)
-                {
-                    var student = await scope.ServiceProvider.GetRequiredService<IStudentReadRepository>()
-                        .GetByEmailAsync(row.Email, ct);
-                    if (student is null)
-                    {
-                        results.Add(Failed(row, null, "student_not_synchronized", "Student data is not synchronized yet. Retry later."));
-                        continue;
-                    }
-                    studentId = student.StudentId;
-                }
-                else if (Guid.TryParse(row.StudentId, out var parsedId))
-                    studentId = parsedId;
-
-                if (studentId is null)
-                {
-                    results.Add(Failed(row, null, "missing_student", "Student identifier is missing."));
-                    continue;
-                }
-                var sender = scope.ServiceProvider.GetRequiredService<ISender>();
-                var enrollment = await sender.Send(new EnrollStudentCommand(studentId.Value)
-                    { ClassId = request.ClassId, AdminId = request.AdminId, NotifyTeacher = notifyTeacher }, ct);
+            var result = await rowExecutor.ExecuteAsync(request.ClassId, request.AdminId, row, notifyTeacher, ct);
+            if (result.EnrollmentId is not null)
                 notifyTeacher = false;
-                results.Add(new ImportStudentRowResult(row.RowNumber, studentId, enrollment.Id, null, null));
-            }
-            catch (ClassRuleException ex)
-            {
-                results.Add(Failed(row, studentId, ex.Code, ex.Message));
-            }
+            else
+                LogFailure(row, result.Code);
+
+            results.Add(result);
         }
         var succeeded = results.Count(x => x.EnrollmentId is not null);
         logger.LogInformation("Processed enrollment batch for class {ClassId} by {AdminId}: {EnrolledCount} succeeded, {FailedCount} failed",
@@ -80,7 +52,10 @@ public sealed class ImportStudentsHandler(IClassRepository classes, IServiceScop
 
     private ImportStudentRowResult Failed(EnrollmentImportRow row, Guid? studentId, string code, string message)
     {
-        logger.LogDebug("Enrollment batch entry {EntryNumber} failed: {Code}", row.RowNumber, code);
+        LogFailure(row, code);
         return new ImportStudentRowResult(row.RowNumber, studentId, null, code, message);
     }
+
+    private void LogFailure(EnrollmentImportRow row, string? code) =>
+        logger.LogDebug("Enrollment batch entry {EntryNumber} failed: {Code}", row.RowNumber, code);
 }

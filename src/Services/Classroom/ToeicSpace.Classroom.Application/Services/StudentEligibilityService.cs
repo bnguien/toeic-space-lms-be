@@ -20,6 +20,7 @@ public sealed class StudentEligibilityService(IStudentReadRepository students, I
             logger.LogWarning("Enrollment eligibility rejected for {StudentId}: role {Role}", studentId, student.Role);
             throw new ClassRuleException("not_student", "Selected user is not a student.");
         }
+        if (student.Status == "PendingActivation" && student.IsEligible) return student;
         if (!student.IsVerified)
         {
             logger.LogWarning("Enrollment eligibility rejected for {StudentId}: account is unverified", studentId);

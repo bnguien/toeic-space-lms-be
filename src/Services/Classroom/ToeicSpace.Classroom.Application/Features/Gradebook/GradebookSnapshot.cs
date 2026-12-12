@@ -7,5 +7,6 @@ internal sealed record GradebookSnapshot(
     IReadOnlyList<GradebookStudent> Roster,
     IReadOnlyList<ClassAssignmentRef> Assignments,
     IReadOnlyList<AssessmentAttempt> Attempts,
+    IReadOnlyList<FileGradebookEntry> FileResults,
     IReadOnlyDictionary<Guid, AttendanceCounts> Attendance,
     IReadOnlySet<Guid> Published);

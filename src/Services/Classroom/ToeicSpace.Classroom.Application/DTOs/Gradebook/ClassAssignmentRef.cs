@@ -11,4 +11,4 @@ public sealed record ClassAssignmentRef(
     Guid SourceId,
     DateTime AvailableFrom,
     DateTime? DueAt,
-    bool RequiresPublication);
+    bool RequiresPublication, DateTime? CloseAt = null, decimal? MaxScore = null);

@@ -1,9 +1,10 @@
+using ToeicSpace.Classroom.Application.DTOs.Attendance;
 using ToeicSpace.Classroom.Application.Interfaces.Repositories;
 
 namespace ToeicSpace.Classroom.Application.Features.Attendance.Queries.GetAttendance;
 
-public sealed class GetAttendanceHandler(IAttendanceRepository repository) : IRequestHandler<GetAttendanceQuery, object>
+public sealed class GetAttendanceHandler(IAttendanceRepository repository) : IRequestHandler<GetAttendanceQuery, IReadOnlyList<AttendanceRecordDto>>
 {
-    public Task<object> Handle(GetAttendanceQuery request, CancellationToken ct) =>
-        repository.ReadAsync(request.Session, request.Actor, request.Role, "records", null, ct);
+    public Task<IReadOnlyList<AttendanceRecordDto>> Handle(GetAttendanceQuery request, CancellationToken ct) =>
+        repository.ReadRecordsAsync(request.Session, request.Actor, request.Role, ct);
 }

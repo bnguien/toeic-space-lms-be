@@ -1,3 +1,4 @@
+using ToeicSpace.Assessment.API.Security;
 using Microsoft.AspNetCore.Authorization;
 using ToeicSpace.Assessment.Application.DTOs.Attempts;
 using ToeicSpace.Assessment.Application.Features.Attempts.Queries.GetPracticeSetQuestionStatuses;
@@ -11,7 +12,7 @@ namespace ToeicSpace.Assessment.API.Controllers;
 /// The signed-in learner's practice progress, computed from their attempts.
 /// </summary>
 [ApiController]
-[Authorize(Roles = "User")]
+[Authorize(Policy = AuthorizationPolicies.AttemptsOwn)]
 [Produces("application/json")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class PracticeProgressController : ControllerBase

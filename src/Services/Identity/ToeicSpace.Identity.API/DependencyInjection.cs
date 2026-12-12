@@ -76,6 +76,9 @@ public static class DependencyInjection
             .SetFallbackPolicy(new AuthorizationPolicyBuilder()
                 .RequireAuthenticatedUser()
                 .Build())
+            .AddPolicy(AuthorizationPolicies.AccountSelf, policy => policy.RequireAuthenticatedUser())
+            .AddPolicy(AuthorizationPolicies.AssistantUse, policy => policy.RequireAuthenticatedUser().RequireRole("Admin"))
+            .AddPolicy(AuthorizationPolicies.UsersManage, policy => policy.RequireAuthenticatedUser().RequireRole("Admin"))
             .AddPolicy(AuthorizationPolicies.AnalyticsReader, policy => policy
                 .RequireAuthenticatedUser()
                 .RequireRole(AuthorizationPolicies.AnalyticsReaderRoles));

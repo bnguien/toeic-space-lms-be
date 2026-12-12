@@ -44,7 +44,9 @@ public sealed class GetUserStatisticsHandler
             counts.Unverified,
             counts.Deleted,
             counts.CreatedSince,
-            trend);
+            trend,
+            counts.PendingActivation,
+            counts.Inactive);
     }
 
     /// <summary>

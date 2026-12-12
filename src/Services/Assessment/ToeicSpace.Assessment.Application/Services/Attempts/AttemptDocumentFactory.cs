@@ -42,7 +42,7 @@ public static class AttemptDocumentFactory
             AttemptAccess.Utc(now),
             content.Questions.Select(entry => Question(entry, completed)).ToList(),
             PassagesOf(content, content.Questions).Select(passage => Passage(passage, completed)).ToList(),
-            Reveal(content, revealed, history));
+            Reveal(content, revealed, history)) { AssignmentId = attempt.AssignmentId };
     }
 
     public static RevealDto Reveal(

@@ -18,7 +18,11 @@ public sealed class GetGradebookAttemptsValidator : AbstractValidator<GetGradebo
             .WithMessage($"Sources must contain 1-{MaxSources} items.");
 
         RuleForEach(x => x.Sources)
-            .ChildRules(source => source.RuleFor(r => r.Kind).IsInEnum());
+            .ChildRules(source => {
+                source.RuleFor(r => r.Kind).IsInEnum();
+                source.RuleFor(r => r.Id).NotEmpty();
+                source.RuleFor(r => r.AssignmentId).NotEmpty();
+            });
 
         RuleFor(x => x)
             .Must(r => r.From is null || r.To is null || r.From <= r.To)

@@ -11,4 +11,6 @@ public sealed record UserStatisticsResult(
     int Unverified,
     int Deleted,
     int CreatedLast30Days,
-    UserTrendResult Trend);
+    UserTrendResult Trend,
+    int PendingActivation,
+    int Inactive);

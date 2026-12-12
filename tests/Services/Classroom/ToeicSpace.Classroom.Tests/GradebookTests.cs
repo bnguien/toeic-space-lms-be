@@ -31,9 +31,9 @@ public sealed class GradebookCalculatorTests
         new(Guid.NewGuid(), Guid.NewGuid(), "A", kind, source, Now.AddDays(-30), due, publish);
 
     private static AssessmentAttempt Attempt(Guid? test, Guid? set, string mode, DateTime at, int total = 0, int correct = 0,
-        int questions = 0, Guid? user = null) =>
+        int questions = 0, Guid? user = null, Guid? assignmentId = null) =>
         new(Guid.NewGuid(), user ?? Guid.NewGuid(), test, set, mode, "t", at, at.AddMinutes(30), 1800, total, 0, 0,
-            correct, questions);
+            correct, questions, assignmentId, "Completed");
 
     [Fact]
     public void Score_percent_uses_990_for_full_tests_and_correct_over_total_for_practice()
@@ -51,7 +51,9 @@ public sealed class GradebookCalculatorTests
         var low = Attempt(null, Set1, "Practice", Now.AddDays(-3), correct: 10, questions: 20);
         var high = Attempt(null, Set1, "Practice", Now.AddDays(-2), correct: 18, questions: 20);
         var tie = Attempt(null, Set1, "Practice", Now.AddDays(-1), correct: 18, questions: 20);
-        var cell = GradebookCalculator.BuildCell(a, [low, high, tie], Now, published: false, studentView: false);
+        var cell = GradebookCalculator.BuildCell(a, high.UserId,
+            [.. new[] { low, high, tie }.Select(x => x with { UserId = high.UserId, AssignmentId = a.AssignmentId })],
+            Now, published: false, studentView: false);
         Assert.Equal(high.AttemptId, cell.AttemptId);
         Assert.Equal(90.0, cell.ScorePercent);
         Assert.Equal(3, cell.AttemptCount);
@@ -65,18 +67,46 @@ public sealed class GradebookCalculatorTests
         var other = Attempt(Guid.NewGuid(), null, "FullTest", Now.AddDays(-1), total: 900);
         var early = Attempt(Test1, null, "FullTest", a.AvailableFrom.AddDays(-1), total: 900);
         Assert.Equal(CellStatus.NotStarted,
-            GradebookCalculator.BuildCell(a, [other, early], Now, false, false).Status);
+            GradebookCalculator.BuildCell(a, other.UserId,
+                [other with { AssignmentId = a.AssignmentId }, early with { UserId = other.UserId, AssignmentId = a.AssignmentId }],
+                Now, false, false).Status);
+    }
+
+    [Theory]
+    [InlineData(AssignmentKind.Test)]
+    [InlineData(AssignmentKind.PracticeSet)]
+    public void Same_source_attempts_require_the_right_assignment_student_and_completion(AssignmentKind kind)
+    {
+        var source = kind == AssignmentKind.Test ? Test1 : Set1;
+        var first = Assignment(kind, source, Now.AddDays(1));
+        var second = Assignment(kind, source, Now.AddDays(1));
+        var studentId = Guid.NewGuid();
+        var test = kind == AssignmentKind.Test;
+        var valid = Attempt(test ? source : null, test ? null : source, test ? "FullTest" : "Practice",
+            Now.AddDays(-1), total: 495, correct: 5, questions: 10, user: studentId, assignmentId: first.AssignmentId);
+        var attempts = new[] { valid,
+            valid with { AttemptId = Guid.NewGuid(), AssignmentId = null, TotalScore = 990, TotalCorrect = 10 },
+            valid with { AttemptId = Guid.NewGuid(), AssignmentId = second.AssignmentId, TotalScore = 792, TotalCorrect = 8 },
+            valid with { AttemptId = Guid.NewGuid(), UserId = Guid.NewGuid(), TotalScore = 990, TotalCorrect = 10 },
+            valid with { AttemptId = Guid.NewGuid(), Status = "InProgress" },
+            valid with { AttemptId = Guid.NewGuid(), Status = "Abandoned" },
+            valid with { AttemptId = Guid.NewGuid(), EndTime = null }
+        };
+
+        Assert.Equal(50, GradebookCalculator.BuildCell(first, studentId, attempts, Now, true, false).ScorePercent);
+        Assert.Equal(80, GradebookCalculator.BuildCell(second, studentId, attempts, Now, true, false).ScorePercent);
+        Assert.Null(GradebookCalculator.BuildCell(first, studentId, [attempts[1]], Now, true, false).ScorePercent);
     }
 
     [Fact]
     public void Missing_work_is_overdue_only_after_the_due_date()
     {
         Assert.Equal(CellStatus.Overdue, GradebookCalculator.BuildCell(
-            Assignment(AssignmentKind.Test, Test1, Now.AddHours(-1)), [], Now, false, false).Status);
+            Assignment(AssignmentKind.Test, Test1, Now.AddHours(-1)), Guid.NewGuid(), [], Now, false, false).Status);
         Assert.Equal(CellStatus.NotStarted, GradebookCalculator.BuildCell(
-            Assignment(AssignmentKind.Test, Test1, Now.AddHours(1)), [], Now, false, false).Status);
+            Assignment(AssignmentKind.Test, Test1, Now.AddHours(1)), Guid.NewGuid(), [], Now, false, false).Status);
         Assert.Equal(CellStatus.NotStarted, GradebookCalculator.BuildCell(
-            Assignment(AssignmentKind.Test, Test1, null), [], Now, false, false).Status);
+            Assignment(AssignmentKind.Test, Test1, null), Guid.NewGuid(), [], Now, false, false).Status);
     }
 
     [Fact]
@@ -84,7 +114,7 @@ public sealed class GradebookCalculatorTests
     {
         var a = Assignment(AssignmentKind.PracticeSet, Set1, Now.AddDays(-2));
         var late = Attempt(null, Set1, "Practice", Now.AddDays(-1), correct: 10, questions: 10);
-        var row = GradebookCalculator.BuildRow(new(Guid.NewGuid(), "S", "s@x", Now), [a], [late],
+        var row = GradebookCalculator.BuildRow(new(late.UserId, "S", "s@x", Now), [a], [late with { AssignmentId = a.AssignmentId }],
             AttendanceCounts.Empty, Now, new HashSet<Guid>(), false);
         Assert.Equal(CellStatus.Late, row.Cells[0].Status);
         Assert.Equal(1, row.Completed);
@@ -97,12 +127,12 @@ public sealed class GradebookCalculatorTests
     {
         var hidden = Assignment(AssignmentKind.Test, Test1, Now.AddDays(5), publish: true);
         var visible = Assignment(AssignmentKind.PracticeSet, Set1, Now.AddDays(5));
+        var student = new GradebookStudent(Guid.NewGuid(), "S", "s@x", Now);
         var attempts = new[]
         {
-            Attempt(Test1, null, "FullTest", Now.AddDays(-1), total: 990),
-            Attempt(null, Set1, "Practice", Now.AddDays(-1), correct: 5, questions: 10)
+            Attempt(Test1, null, "FullTest", Now.AddDays(-1), total: 990, user: student.StudentId, assignmentId: hidden.AssignmentId),
+            Attempt(null, Set1, "Practice", Now.AddDays(-1), correct: 5, questions: 10, user: student.StudentId, assignmentId: visible.AssignmentId)
         };
-        var student = new GradebookStudent(Guid.NewGuid(), "S", "s@x", Now);
 
         var asStudent = GradebookCalculator.BuildRow(student, [hidden, visible], attempts, AttendanceCounts.Empty, Now,
             new HashSet<Guid>(), studentView: true);
@@ -137,7 +167,7 @@ public sealed class GradebookCalculatorTests
         var a1 = Assignment(AssignmentKind.PracticeSet, Set1, Now.AddDays(-1));
         var s1 = new GradebookStudent(Guid.NewGuid(), "An", "an@x", Now);
         var s2 = new GradebookStudent(Guid.NewGuid(), "Binh", "binh@x", Now);
-        var attempts = new[] { Attempt(null, Set1, "Practice", Now.AddDays(-2), correct: 8, questions: 10, user: s1.StudentId) };
+        var attempts = new[] { Attempt(null, Set1, "Practice", Now.AddDays(-2), correct: 8, questions: 10, user: s1.StudentId, assignmentId: a1.AssignmentId) };
         var attendance = new Dictionary<Guid, AttendanceCounts>
             { [s1.StudentId] = new(3, 0, 1, 0), [s2.StudentId] = new(1, 0, 3, 0) };
         var rows = new[] { s1, s2 }.Select(s => GradebookCalculator.BuildRow(s, [a1],
@@ -255,14 +285,25 @@ public sealed class GradebookFeatureTests
         public Guid Outsider = Guid.NewGuid();
         public Guid SetId = Guid.NewGuid();
         public Guid TestId = Guid.NewGuid();
+        public Guid PracticeId = Guid.NewGuid();
+        public Guid ExamId = Guid.NewGuid();
+        public Guid OtherExamId = Guid.NewGuid();
         public ClassAssignmentRef Practice = null!;
         public ClassAssignmentRef Exam = null!;
         public FakeAssessment Assessment = null!;
 
-        public async Task<FeatureRunner> BuildAsync(params AssessmentAttempt[] attempts)
+        public Task<FeatureRunner> BuildAsync(params AssessmentAttempt[] attempts) => BuildAsync(false, attempts);
+
+        public async Task<FeatureRunner> BuildAsync(bool sharedExam, params AssessmentAttempt[] attempts)
         {
-            Practice = new(Guid.NewGuid(), Cls.Id, "Practice 1", AssignmentKind.PracticeSet, SetId, Now.AddDays(-20), Now.AddDays(-5), false);
-            Exam = new(Guid.NewGuid(), Cls.Id, "Mock exam", AssignmentKind.Test, TestId, Now.AddDays(-20), Now.AddDays(3), true);
+            Practice = new(PracticeId, Cls.Id, "Practice 1", AssignmentKind.PracticeSet, SetId, Now.AddDays(-20), Now.AddDays(-5), false);
+            Exam = new(ExamId, Cls.Id, "Mock exam", AssignmentKind.Test, TestId, Now.AddDays(-20), Now.AddDays(3), true);
+            var assignments = new List<ClassAssignmentRef> { Practice, Exam };
+            if (sharedExam)
+            {
+                assignments.Add(Exam with { AssignmentId = OtherExamId, ClassId = OtherCls.Id });
+                Db.ClassEnrollments.Add(new ClassEnrollment { ClassId = OtherCls.Id, StudentId = Alice, EnrolledAt = Now.AddDays(-25) });
+            }
             Db.Classes.AddRange(Cls, OtherCls);
             Db.ClassInstructors.Add(new() { ClassId = Cls.Id, TeacherId = Teacher });
             Db.ClassInstructors.Add(new() { ClassId = OtherCls.Id, TeacherId = OtherTeacher });
@@ -284,14 +325,39 @@ public sealed class GradebookFeatureTests
             Assessment = new FakeAssessment(attempts);
             return new FeatureRunner(new GradebookDataReader(Db),
                 new GradebookPublicationRepository(Db, new FixedClock()),
-                new FakeAssignments(Practice, Exam), Assessment, new GradebookExporter(), new FixedClock());
+                new FakeAssignments([.. assignments]), Assessment, new GradebookExporter(), new FixedClock());
         }
 
         public AssessmentAttempt PracticeAttempt(Guid user, int correct, int total = 10) =>
-            new(Guid.NewGuid(), user, null, SetId, "Practice", "P", Now.AddDays(-7), Now.AddDays(-7).AddMinutes(20), 1200, 0, 0, 0, correct, total);
+            new(Guid.NewGuid(), user, null, SetId, "Practice", "P", Now.AddDays(-7), Now.AddDays(-7).AddMinutes(20), 1200, 0, 0, 0, correct, total, PracticeId, "Completed");
 
         public AssessmentAttempt ExamAttempt(Guid user, int score) =>
-            new(Guid.NewGuid(), user, TestId, null, "FullTest", "E", Now.AddDays(-2), Now.AddDays(-2).AddHours(2), 7200, score, 0, 0, 0, 200);
+            new(Guid.NewGuid(), user, TestId, null, "FullTest", "E", Now.AddDays(-2), Now.AddDays(-2).AddHours(2), 7200, score, 0, 0, 0, 200, ExamId, "Completed");
+    }
+
+    [Fact]
+    public async Task Shared_exam_is_isolated_across_classes_in_results_report_and_exports()
+    {
+        var w = new World();
+        var first = w.ExamAttempt(w.Alice, 495);
+        var second = w.ExamAttempt(w.Alice, 792) with { AssignmentId = w.OtherExamId };
+        var legacy = w.ExamAttempt(w.Alice, 990) with { AssignmentId = null };
+        var service = await w.BuildAsync(true, first, second, legacy);
+        await service.SetPublicationAsync(w.Cls.Id, w.ExamId, w.Teacher, "Teacher", true, default);
+        await service.SetPublicationAsync(w.OtherCls.Id, w.OtherExamId, w.OtherTeacher, "Teacher", true, default);
+        var mine = await service.GetMyResultsAsync(w.Cls.Id, w.Alice, default);
+        Assert.Equal(first.AttemptId, Assert.Single(mine.History).AttemptId);
+        Assert.Equal(50, mine.Summary.AveragePercent);
+        Assert.Equal(80, (await service.GetMyResultsAsync(w.OtherCls.Id, w.Alice, default)).Summary.AveragePercent);
+
+        var report = await service.GetReportAsync(null, null, null, false, 1, 25, default);
+        Assert.Equal(50, report.Rows.Single(r => r.ClassId == w.Cls.Id).AveragePercent);
+        Assert.Equal(80, report.Rows.Single(r => r.ClassId == w.OtherCls.Id).AveragePercent);
+
+        var bytes = await service.ExportGradebookAsync(w.Cls.Id, w.Teacher, "Teacher", new(), default);
+        using var workbook = new ClosedXML.Excel.XLWorkbook(new MemoryStream(bytes));
+        Assert.Contains(workbook.Worksheet("Bảng điểm").Row(2).CellsUsed(),
+            cell => cell.TryGetValue<double>(out var value) && value == 50);
     }
 
     [Fact]
@@ -659,11 +725,14 @@ public sealed class AssessmentResultsClientTests
         var attemptId = Guid.NewGuid();
         var userId = Guid.NewGuid();
         var testId = Guid.NewGuid();
+        var assignmentId = Guid.NewGuid();
         var json = $$"""
             [{
               "attemptId": "{{attemptId}}",
               "userId": "{{userId}}",
               "testId": "{{testId}}",
+              "assignmentId": "{{assignmentId}}",
+              "status": "Completed",
               "practiceSetId": null,
               "mode": "FullTest",
               "title": "Test 1",
@@ -683,20 +752,21 @@ public sealed class AssessmentResultsClientTests
         });
 
         var client = CreateClient(handler, "http://assessment-api:8080", "0ad12edef024d35e9456546e82e1fcfeac16c11f69a34072f446e8d6f96f8c7c");
-        var result = await client.GetAttemptsAsync([userId], [new(AssignmentKind.Test, testId)], default);
+        var result = await client.GetAttemptsAsync([userId], [new(AssignmentKind.Test, testId, assignmentId)], default);
 
         Assert.Equal("0ad12edef024d35e9456546e82e1fcfeac16c11f69a34072f446e8d6f96f8c7c", handler.LastHeaderKey);
         Assert.EndsWith("/api/v1/internal/gradebook/attempts", handler.LastRequest!.RequestUri!.ToString());
         var item = Assert.Single(result);
         Assert.Equal(attemptId, item.AttemptId);
         Assert.Equal(850, item.TotalScore);
+        Assert.Equal(assignmentId, item.AssignmentId);
     }
 
     [Fact]
     public async Task Throws_503_when_missing_config_non_2xx_or_network_error()
     {
         var userId = Guid.NewGuid();
-        var sources = new[] { new GradebookSourceRef(AssignmentKind.Test, Guid.NewGuid()) };
+        var sources = new[] { new GradebookSourceRef(AssignmentKind.Test, Guid.NewGuid(), Guid.NewGuid()) };
 
         var unconfigured = CreateClient(new StubHandler(_ => new(System.Net.HttpStatusCode.OK)), null, null);
         Assert.Equal(503, (await Assert.ThrowsAsync<ClassRuleException>(() =>

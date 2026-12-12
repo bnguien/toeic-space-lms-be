@@ -1,3 +1,4 @@
+using ToeicSpace.Classroom.Domain.Exceptions;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
@@ -135,47 +136,12 @@ public sealed partial class GoogleMeetOperations
         string accessToken;
         try
         {
-            using var tokenResponse = await clients.CreateClient("GoogleMeet").PostAsync("https://oauth2.googleapis.com/token",
-                new FormUrlEncodedContent(new Dictionary<string, string>
-                {
-                    ["refresh_token"] = Decrypt(encryptedToken), ["client_id"] = ClientId,
-                    ["client_secret"] = ClientSecret, ["grant_type"] = "refresh_token"
-                }), ct);
-            if (tokenResponse.StatusCode == HttpStatusCode.BadRequest || tokenResponse.StatusCode == HttpStatusCode.Unauthorized)
-            {
-                var body = await tokenResponse.Content.ReadAsStringAsync(ct);
-                var revoked = body.Contains("invalid_grant", StringComparison.Ordinal);
-                await FailAsync(sessionId, lease, revoked ? "credential_revoked" : "google_token_rejected", null, ct);
-                if (revoked)
-                {
-                    var connection = await db.TeacherGoogleConnections.SingleOrDefaultAsync(x => x.TeacherId == teacherId && x.ConnectionId == connectionId, ct);
-                    if (connection is not null)
-                    {
-                        connection.RevokedAt = Now; connection.EncryptedRefreshToken = ""; connection.Version++;
-                        await db.SaveChangesAsync(ct);
-                    }
-                }
-                return;
-            }
-            if (!tokenResponse.IsSuccessStatusCode)
-            {
-                await FailAsync(sessionId, lease, "google_token_unavailable", Now.AddMinutes(2), ct);
-                return;
-            }
-            using var token = JsonDocument.Parse(await tokenResponse.Content.ReadAsStringAsync(ct));
-            accessToken = token.RootElement.GetProperty("access_token").GetString()!;
-            if (token.RootElement.TryGetProperty("refresh_token", out var rotated) &&
-                !string.IsNullOrWhiteSpace(rotated.GetString()))
-            {
-                var connection = await db.TeacherGoogleConnections.SingleOrDefaultAsync(x =>
-                    x.TeacherId == teacherId && x.ConnectionId == connectionId && x.RevokedAt == null, ct);
-                if (connection is not null)
-                {
-                    connection.EncryptedRefreshToken = Encrypt(rotated.GetString()!);
-                    connection.Version++;
-                    await db.SaveChangesAsync(ct);
-                }
-            }
+            accessToken = await RefreshAccessAsync(teacherId, connectionId, encryptedToken, ct);
+        }
+        catch (ClassRuleException ex)
+        {
+            await FailAsync(sessionId, lease, ex.Code, ex.StatusCode == 503 ? Now.AddMinutes(2) : null, ct);
+            return;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {

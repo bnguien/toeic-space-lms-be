@@ -1,3 +1,4 @@
+using ToeicSpace.Content.API.Security;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -24,7 +25,7 @@ namespace ToeicSpace.Content.API.Controllers;
 /// <summary>Signed-in part of "Video song ngữ": opening videos, subtitles, my videos, progress, exercises, state.</summary>
 [ApiController]
 [Route("api/v1/videos")]
-[Authorize]
+[Authorize(Policy = AuthorizationPolicies.LearningUse)]
 public sealed class LearnerVideosController(ISender sender) : ControllerBase
 {
     private Guid LearnerId => Guid.TryParse(User.FindFirst(AccessTokenDefaults.SubjectClaim)?.Value, out var id)

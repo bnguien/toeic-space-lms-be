@@ -10,6 +10,7 @@ namespace ToeicSpace.Classroom.Application.Features.Assignments.Commands.DeleteA
 public sealed class DeleteAssignmentHandler(
     ClassAccessService access,
     IClassAssignmentRepository assignments,
+    IAssignmentWorkRepository work,
     IUnitOfWork unitOfWork,
     ILogger<DeleteAssignmentHandler> logger) : IRequestHandler<DeleteAssignmentCommand>
 {
@@ -18,6 +19,9 @@ public sealed class DeleteAssignmentHandler(
         await access.EnsureEditableAsync(request.ClassId, request.ActorId, request.IsAdmin, ct);
         var entity = await assignments.GetAsync(request.ClassId, request.AssignmentId, true, ct)
             ?? throw ClassRuleException.AssignmentNotFound();
+        if (entity.Kind == ToeicSpace.Classroom.Domain.Enums.AssignmentKind.FileAssignment &&
+            await work.HasSubmissionsAsync(entity.Id, ct))
+            throw new ClassRuleException("assignment_has_submissions", "An assignment with submitted work cannot be deleted.", 409);
         assignments.Remove(entity);
         await unitOfWork.SaveChangesAsync(ct);
         logger.LogInformation("Assignment {AssignmentId} deleted by {ActorId}", entity.Id, request.ActorId);

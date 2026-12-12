@@ -1,3 +1,7 @@
+using ToeicSpace.Assessment.Application.Features.Attempts.Commands.StartPracticeSetAttempt;
+using ToeicSpace.Assessment.Application.Models.Attempts;
+using ToeicSpace.Assessment.Application.Services.Attempts;
+using ToeicSpace.Assessment.Application.UnitTests.Attempts;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using MySqlConnector;
 using ToeicSpace.Assessment.Application.Common.Caching;
@@ -26,6 +30,40 @@ public sealed class PracticeSetMySqlConcurrencyTests
 {
     private readonly Xunit.Abstractions.ITestOutputHelper _output;
     public PracticeSetMySqlConcurrencyTests(Xunit.Abstractions.ITestOutputHelper output) => _output = output;
+    [MySqlFact]
+    public async Task Concurrent_assignment_starts_with_one_slot_create_one_attempt()
+    {
+        await using var database = await MySqlDatabase.CreateAsync(active: true);
+        var user = FakeCurrentUser.Learner();
+        var assignment = new AssignmentAttemptContext(Guid.NewGuid(), user.UserId!.Value, 1);
+        var pause = new PauseBeforeSave();
+        await using var left = database.Context(pause);
+        await using var right = database.Context();
+
+        Task<ToeicSpace.Assessment.Application.DTOs.Attempts.AttemptDto> Start(AssessmentDbContext context)
+        {
+            var access = new AttemptAccess(context, user, TimeProvider.System, new MutableAssignmentPolicy());
+            var history = new AnswerHistoryReader(context);
+            var documents = new AttemptDocumentReader(new AttemptContentReader(context), history, access);
+            return new StartPracticeSetAttemptHandler(context, access, new AttemptSourceReader(context),
+                documents, history, new FakeAttemptMediaStore(), TestDatabase.Logger<StartPracticeSetAttemptHandler>())
+                .Handle(new StartPracticeSetAttemptCommand(database.SetId, 0) { Assignment = assignment }, default);
+        }
+
+        var first = Start(left);
+        try
+        {
+            await pause.Entered.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            var second = Start(right);
+            pause.Release.TrySetResult();
+            var attempts = await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(25));
+            attempts[0].Id.Should().Be(attempts[1].Id);
+            await using var check = database.Context();
+            (await check.ToeicAttempts.CountAsync(a => a.AssignmentId == assignment.AssignmentId)).Should().Be(1);
+        }
+        finally { pause.Release.TrySetResult(); }
+    }
+
     [MySqlTheory]
     [InlineData("publish", "delete-test")]
     [InlineData("delete-test", "publish")]

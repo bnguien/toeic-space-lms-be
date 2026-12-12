@@ -1,4 +1,5 @@
 using ToeicSpace.Assessment.Application.DTOs.Attempts;
+using ToeicSpace.Assessment.Application.Models.Attempts;
 
 namespace ToeicSpace.Assessment.Application.Features.Attempts.Commands.StartTestAttempt;
 
@@ -11,4 +12,7 @@ public sealed record StartTestAttemptCommand(
     Guid TestId,
     AttemptMode? Mode,
     IReadOnlyList<int>? Parts = null,
-    bool Restart = false) : IRequest<AttemptDto>;
+    bool Restart = false) : IRequest<AttemptDto>
+{
+    public AssignmentAttemptContext? Assignment { get; init; }
+}

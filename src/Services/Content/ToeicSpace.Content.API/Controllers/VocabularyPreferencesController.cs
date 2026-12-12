@@ -1,3 +1,4 @@
+using ToeicSpace.Content.API.Security;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -12,7 +13,7 @@ namespace ToeicSpace.Content.API.Controllers;
 /// <summary>Personal vocabulary preferences of the signed-in learner (workspace and study settings).</summary>
 [ApiController]
 [Route("api/v1/vocabulary/me/preferences")]
-[Authorize]
+[Authorize(Policy = AuthorizationPolicies.LearningUse)]
 public sealed class VocabularyPreferencesController(ISender sender) : ControllerBase
 {
     private Guid LearnerId => Guid.TryParse(User.FindFirst(AccessTokenDefaults.SubjectClaim)?.Value, out var id)

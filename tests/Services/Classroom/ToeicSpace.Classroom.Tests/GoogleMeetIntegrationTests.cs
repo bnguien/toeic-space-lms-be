@@ -15,7 +15,7 @@ using Xunit;
 
 namespace ToeicSpace.Classroom.Tests;
 
-public sealed class GoogleMeetIntegrationTests
+public sealed partial class GoogleMeetIntegrationTests
 {
     private sealed class Clock : TimeProvider
     {
@@ -26,6 +26,9 @@ public sealed class GoogleMeetIntegrationTests
     private sealed class GoogleHandler : HttpMessageHandler
     {
         public int Created;
+        public bool MissingScope;
+        public bool ConferenceRunning;
+        public bool FailEnd;
         public bool FailCreate;
         public bool RevokeRefresh;
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
@@ -34,6 +37,8 @@ public sealed class GoogleMeetIntegrationTests
             if (url.Contains("oauth2.googleapis.com/token"))
             {
                 var body = await request.Content!.ReadAsStringAsync(ct);
+                if (MissingScope && body.Contains("refresh_token"))
+                    return Json("""{"access_token":"access","scope":"openid"}""");
                 if (RevokeRefresh && body.Contains("refresh_token"))
                     return Json("{\"error\":\"invalid_grant\"}", HttpStatusCode.BadRequest);
                 return Json(body.Contains("refresh_token") ? "{\"access_token\":\"access\"}" :
@@ -42,6 +47,10 @@ public sealed class GoogleMeetIntegrationTests
             if (url.Contains("userinfo")) return Json("{\"email\":\"teacher@gmail.com\",\"email_verified\":true}");
             if (url.Contains("meet.googleapis.com"))
             {
+                if (request.Method == HttpMethod.Get)
+                    return Json(ConferenceRunning ? """{"name":"spaces/1","activeConference":{}}""" : """{"name":"spaces/1"}""");
+                if (url.EndsWith(":endActiveConference"))
+                    return Json("{}", FailEnd ? HttpStatusCode.Forbidden : HttpStatusCode.OK);
                 Created++;
                 return FailCreate ? Json("{}", HttpStatusCode.ServiceUnavailable) :
                     Json($"{{\"name\":\"spaces/{Created}\",\"meetingUri\":\"https://meet.google.com/demo-{Created}\"}}");

@@ -1,3 +1,4 @@
+using ToeicSpace.Classroom.API.Security;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -13,7 +14,7 @@ namespace ToeicSpace.Classroom.API.Controllers;
 
 /// <summary>Gradebook for staff: Admin sees every class, a Teacher only the classes they currently teach.</summary>
 [ApiController]
-[Authorize(Roles = "Admin,Teacher")]
+[Authorize(Policy = AuthorizationPolicies.GradebookManage)]
 public sealed class GradebookController(ISender sender) : ControllerBase
 {
     private const string XlsxContentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";

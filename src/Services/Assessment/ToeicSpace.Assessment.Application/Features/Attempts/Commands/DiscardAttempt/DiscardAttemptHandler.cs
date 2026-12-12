@@ -12,13 +12,14 @@ public sealed class DiscardAttemptHandler : IRequestHandler<DiscardAttemptComman
     }
 
     public async Task Handle(DiscardAttemptCommand request, CancellationToken cancellationToken)
-        => await _access.MutateAsync(request.AttemptId, async (attempt, state) =>
+        => await _access.MutateAsync(request.AttemptId, async (attempt, state, closeAt) =>
         {
             if (attempt.Status != AttemptStatus.InProgress)
             {
                 throw AttemptAccess.NotActive();
             }
 
+            _access.EnsureBeforeClose(closeAt);
             await _access.DeleteAsync(attempt, state, cancellationToken);
             return true;
         }, cancellationToken);

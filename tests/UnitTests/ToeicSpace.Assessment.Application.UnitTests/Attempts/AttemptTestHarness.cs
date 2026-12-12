@@ -1,3 +1,5 @@
+using ToeicSpace.Assessment.Application.Interfaces.Security;
+using ToeicSpace.Assessment.Application.Models.Attempts;
 using System.Security.Cryptography;
 using System.Text;
 using ToeicSpace.Assessment.Application.DTOs.Attempts;
@@ -33,7 +35,9 @@ public sealed class AttemptTestHarness : IDisposable
 
     public FakeAttemptMediaStore Media { get; } = new();
 
-    public AttemptAccess Access => new(Db.Context, User, Db.Time);
+    public MutableAssignmentPolicy AssignmentPolicy { get; } = new();
+
+    public AttemptAccess Access => new(Db.Context, User, Db.Time, AssignmentPolicy);
 
     private AttemptContentReader ContentReader => new(Db.Context);
 
@@ -62,16 +66,17 @@ public sealed class AttemptTestHarness : IDisposable
         return test;
     }
 
-    public Task<AttemptDto> StartTest(Guid testId, AttemptMode mode, IReadOnlyList<int>? parts = null, bool restart = false)
+    public Task<AttemptDto> StartTest(Guid testId, AttemptMode mode, IReadOnlyList<int>? parts = null, bool restart = false,
+        AssignmentAttemptContext? assignment = null)
         => new StartTestAttemptHandler(Db.Context, Access, new AttemptSourceReader(Db.Context), Documents, Media,
                 TestDatabase.Logger<StartTestAttemptHandler>())
-            .Handle(new StartTestAttemptCommand(testId, mode, parts, restart), default);
+            .Handle(new StartTestAttemptCommand(testId, mode, parts, restart) { Assignment = assignment }, default);
 
     public Task<AttemptDto> StartSet(Guid setId, PracticeSelection selection = PracticeSelection.All, int? count = null,
-        long generation = 0, bool restart = false)
+        long generation = 0, bool restart = false, AssignmentAttemptContext? assignment = null)
         => new StartPracticeSetAttemptHandler(Db.Context, Access, new AttemptSourceReader(Db.Context), Documents, History,
                 Media, TestDatabase.Logger<StartPracticeSetAttemptHandler>())
-            .Handle(new StartPracticeSetAttemptCommand(setId, generation, selection, count, restart), default);
+            .Handle(new StartPracticeSetAttemptCommand(setId, generation, selection, count, restart) { Assignment = assignment }, default);
 
     public Task<SavedAnswerDto> Save(Guid attemptId, Guid questionId, AnswerOption? answer, long expectedRevision = 0,
         Guid? mutationId = null, int? timeSpent = null)
@@ -157,4 +162,14 @@ public sealed class FakeAttemptMediaStore : IAttemptMediaStore
 
     public static string Retained(string url)
         => "/assessment/api/v1/practice-media/" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(url))).ToLowerInvariant();
+}
+
+
+public sealed class MutableAssignmentPolicy : IAssignmentWorkPolicyReader
+{
+    public DateTime? CloseAt { get; set; }
+    public bool IsOpen { get; set; } = true;
+
+    public Task<AssignmentWorkPolicy> GetAsync(Guid assignmentId, CancellationToken ct) =>
+        Task.FromResult(new AssignmentWorkPolicy(CloseAt, IsOpen));
 }

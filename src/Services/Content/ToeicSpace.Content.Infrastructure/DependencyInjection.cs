@@ -1,3 +1,4 @@
+using ToeicSpace.BuildingBlocks.Messaging.Events;
 using ToeicSpace.BuildingBlocks.Persistence;
 using ToeicSpace.BuildingBlocks.Messaging.MassTransit;
 using Microsoft.Extensions.Configuration;
@@ -64,7 +65,7 @@ public static class DependencyInjection
         services.AddGrammar(configuration);
         services.AddAnalytics();
         services.AddMessagingBus(configuration);
-        services.AddHostedService<LmsOutboxDispatcher<ContentDbContext>>();
+        services.AddHostedService<LmsOutboxDispatcher<ContentDbContext, LmsActivityIntegrationEvent>>();
         return services;
     }
 

@@ -56,7 +56,7 @@ jobs:
       - name: Generate idempotent MySQL migration scripts
         run: |
           mkdir -p artifacts/migrations
-          for service in Identity Classroom Assessment Content Payment Notification; do
+          for service in Identity Classroom Assessment Content Notification; do
             project="src/Services/$service/ToeicSpace.$service.Infrastructure"
             output="$GITHUB_WORKSPACE/artifacts/migrations/$service.sql"
             (
@@ -169,8 +169,6 @@ jobs:
             dockerfile: src/Services/Assessment/ToeicSpace.Assessment.API/Dockerfile
           - image: content-api
             dockerfile: src/Services/Content/ToeicSpace.Content.API/Dockerfile
-          - image: payment-api
-            dockerfile: src/Services/Payment/ToeicSpace.Payment.API/Dockerfile
           - image: notification-api
             dockerfile: src/Services/Notification/ToeicSpace.Notification.API/Dockerfile
           - image: api-gateway

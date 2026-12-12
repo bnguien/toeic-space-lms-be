@@ -22,13 +22,7 @@ if (!seedClassroomDemo)
     builder.Services.AddKestrelHardening();
     builder.Services.AddTrustedForwardedHeaders(builder.Configuration);
     builder.Services.AddToeicSpaceJwtAuthentication(builder.Configuration);
-    builder.Services.AddAuthorizationBuilder()
-        .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
-        .AddPolicy("Admin", p => p.RequireRole("Admin"))
-        .AddPolicy("AdminOrTeacher", p => p.RequireRole("Admin", "Teacher"))
-        .AddPolicy(AuthorizationPolicies.AnalyticsReader, p => p
-            .RequireAuthenticatedUser()
-            .RequireRole(AuthorizationPolicies.AnalyticsReaderRoles));
+    AuthorizationPolicies.Register(builder.Services);
     builder.Services.AddControllers().AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
     builder.Services.AddEndpointsApiExplorer();
     builder.Services.AddSwaggerGen(options =>
@@ -66,6 +60,9 @@ if (seedClassroomDemo)
 app.Services.GetRequiredService<Hangfire.IRecurringJobManager>().AddOrUpdate<
     ToeicSpace.Classroom.Infrastructure.Services.GoogleMeet.GoogleMeetProvisioningJob>(
     "classroom-google-meet-reconcile", x => x.ScanAsync(CancellationToken.None), "*/1 * * * *");
+app.Services.GetRequiredService<Hangfire.IRecurringJobManager>().AddOrUpdate<
+    ToeicSpace.Classroom.Infrastructure.Services.GoogleMeet.GoogleMeetOperations>(
+    "classroom-instant-meet-reconcile", x => x.ReconcileInstantMeetingsAsync(CancellationToken.None), "*/1 * * * *");
 var classroomTimeZone = app.Services.GetRequiredService<TimeZoneInfo>();
 app.Services.GetRequiredService<Hangfire.IRecurringJobManager>().AddOrUpdate<
     ToeicSpace.Classroom.Infrastructure.Services.Gradebook.OverdueAssignmentReminderJob>(

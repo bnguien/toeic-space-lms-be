@@ -21,6 +21,6 @@ public sealed class GetClassEnrollmentsHandler(IClassRepository classes, IEnroll
         logger.LogDebug("Listed enrollments for class {ClassId}: status {Status}, student {StudentId}, page {Page}, returned {Count} of {TotalCount}",
             request.ClassId, request.Status, request.StudentId, request.Page, page.Items.Count, page.TotalCount);
         return new PagedResult<ClassEnrollmentDto>(page.Items.Select(x =>
-            x.Enrollment.ToDto(x.StudentName, x.StudentEmail)).ToArray(), page.Page, page.PageSize, page.TotalCount);
+            x.Enrollment.ToDto(x.StudentName, x.StudentEmail, x.AccountStatus)).ToArray(), page.Page, page.PageSize, page.TotalCount);
     }
 }

@@ -38,7 +38,7 @@ Server lọc theo `Part` trong truy vấn SQL: client chỉ nhận câu hỏi c�
 | | Access token | Refresh token |
 |---|---|---|
 | Dạng | JWT **ES256**, `typ: at+jwt`, có `kid` | 256 bit ngẫu nhiên (opaque) |
-| Thời hạn | 10 phút | 7 ngày tuyệt đối, hết hạn sau 24 giờ không dùng |
+| Thời hạn | 10 phút mặc định, 15 phút trong Docker Compose | 7 ngày tuyệt đối, hết hạn sau 24 giờ không dùng |
 | Lưu ở client | **Chỉ trong bộ nhớ** (Zustand), không localStorage | Cookie `__Secure-ts_rt`: `HttpOnly; Secure; SameSite=Strict; Path=/identity/api/auth` |
 | Lưu ở server | Không | Chỉ **SHA-256 hash** trong `UserTokens` |
 | Claim | `sub`, `role`, `jti`, `iss`, `aud`, `iat`, `nbf`, `exp` (không có email/tên) | — |
@@ -47,7 +47,17 @@ Server lọc theo `Part` trong truy vấn SQL: client chỉ nhận câu hỏi c�
 
 **Xoay vòng refresh token:** mỗi token chỉ dùng được một lần. Nếu một token đã dùng bị gửi lại (dấu hiệu bị đánh cắp), **mọi phiên** của tài khoản bị thu hồi. Hai request refresh cùng lúc chỉ một request thắng (cập nhật nguyên tử). Frontend dùng Web Locks để các tab refresh lần lượt.
 
-**Giới hạn phiên:** tối đa 5 phiên hoạt động/tài khoản; phiên cũ nhất bị thu hồi. Đổi vai trò hoặc khoá tài khoản có hiệu lực chậm nhất ở lần refresh kế tiếp (≤ 10 phút).
+**Giới hạn phiên:** tối đa 5 phiên hoạt động/tài khoản; phiên cũ nhất bị thu hồi. Khóa, vô hiệu hóa hoặc đổi role thu hồi các refresh token hiện có. Mở khóa không khôi phục refresh token đã thu hồi. Đổi hoặc đặt lại mật khẩu thu hồi các token hiện có trong cùng transaction cập nhật mật khẩu. Logout theo phiên chỉ thu hồi refresh token được gửi cùng request.
+
+**Access token đã phát hành:** các API xác thực JWT tại chỗ bằng public key. JWT cũ giữ role tại thời điểm phát hành và được chấp nhận đến `exp` cộng tối đa 30 giây clock skew; ví dụ tối đa 15 phút 30 giây tính từ lúc phát hành khi chạy Compose. Thu hồi refresh token ngăn gia hạn từ token đó. Notification Hub đóng kết nối khi JWT hết hạn theo cấu hình `CloseOnAuthenticationExpiration`. Khóa tài khoản và logout không chủ động ngắt kết nối SignalR hiện có.
+
+### Kết luận P1-02 — NO CHANGE REQUIRED
+
+Chính sách đã được duyệt cho TOEICSpace LMS giữ access token 15 phút trong cấu hình triển khai Compose, clock skew 30 giây và cơ chế thu hồi refresh token hiện tại. Chấp nhận cửa sổ tối đa 15 phút 30 giây tính từ lúc phát hành đối với access token đã cấp. Trong thời gian đó, token có thể tiếp tục mang quyền cũ và kết nối SignalR có thể tiếp tục nhận thông báo đến khi hết hạn. Cách này cho phép các service xác thực JWT tại chỗ mà không tra cứu trạng thái thu hồi trên mỗi request.
+
+Theo chính sách đã duyệt, P1-02 không yêu cầu thay đổi mã production hoặc hạ tầng. Bộ test Identity xác nhận hành vi của JWT Bearer và refresh token khi khóa, mở khóa, đổi role và logout một phiên. Lượt hồi quy ghi nhận 1.292 test pass, 0 fail, 30 skip qua xUnit trực tiếp.
+
+**Tích hợp chưa xác minh:** refresh chạy đồng thời với thu hồi trên MySQL, kết nối SignalR đang mở tại thời điểm thu hồi và JWT đã phát hành được gửi trực tiếp đến business service qua HTTP thực tế. Kiểm thử JWT Bearer trong tiến trình chưa bao phủ các luồng triển khai này.
 
 ### 2.1. Client native (app mobile)
 

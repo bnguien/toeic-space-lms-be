@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using ToeicSpace.Assessment.API.Contracts;
-using ToeicSpace.Assessment.API.Security;
+using ToeicSpace.BuildingBlocks.Security.Internal;
 using ToeicSpace.Assessment.Application.Features.Attempts.Queries.GetGradebookAttempts;
 
 namespace ToeicSpace.Assessment.API.Controllers;

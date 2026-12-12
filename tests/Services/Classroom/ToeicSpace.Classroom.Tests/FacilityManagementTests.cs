@@ -1,3 +1,4 @@
+using ToeicSpace.Classroom.API.Security;
 using System.Reflection;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
@@ -154,10 +155,10 @@ public sealed class FacilityManagementTests
     public void Management_routes_require_admin()
     {
         foreach (var controller in new[] { typeof(CentersController), typeof(RoomsController) })
-            Assert.Equal("Admin", controller.GetCustomAttribute<AuthorizeAttribute>()?.Policy);
+            Assert.Equal(AuthorizationPolicies.FacilitiesManage, controller.GetCustomAttribute<AuthorizeAttribute>()?.Policy);
         foreach (var name in new[] { "SetDefaultRoom", "DefaultRoomHistory" })
             Assert.Contains(typeof(ClassesController).GetMethod(name)!.GetCustomAttributes<AuthorizeAttribute>(),
-                attribute => attribute.Policy == "Admin");
+                attribute => attribute.Policy == AuthorizationPolicies.ClassAdmin);
     }
 
     [Fact]

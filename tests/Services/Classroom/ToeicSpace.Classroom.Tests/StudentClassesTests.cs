@@ -1,3 +1,4 @@
+using ToeicSpace.Classroom.API.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -87,7 +88,7 @@ public sealed class StudentClassesTests
 
         var controller = typeof(StudentClassesController);
         Assert.Contains(controller.GetCustomAttributes(typeof(AuthorizeAttribute), false)
-            .Cast<AuthorizeAttribute>(), x => x.Roles == "User");
+            .Cast<AuthorizeAttribute>(), x => x.Policy == AuthorizationPolicies.LearningReadOwn);
         Assert.All(new[] { "List", "Get" }, name =>
         {
             var action = controller.GetMethod(name)!;

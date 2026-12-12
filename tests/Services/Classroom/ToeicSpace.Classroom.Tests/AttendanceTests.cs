@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using ToeicSpace.Classroom.Application.DTOs.Attendance;
@@ -26,7 +28,24 @@ public sealed class AttendanceTests
  Assert.Single(db.Set<AttendanceRecord>());Assert.Single(db.Set<AttendanceAudit>());
  await repository.WriteAsync(session.Id,teacher,"Teacher",[new(student,AttendanceStatus.Late,"Traffic")],null,default);
  Assert.Equal(2,await db.Set<AttendanceAudit>().CountAsync());
- await Assert.ThrowsAsync<ClassRuleException>(()=>repository.ReadAsync(session.Id,Guid.NewGuid(),"Teacher","records",null,default));
+ var json = new JsonSerializerOptions(JsonSerializerDefaults.Web)
+ {
+     Converters = { new JsonStringEnumConverter() }
+ };
+ var record = await db.Set<AttendanceRecord>().AsNoTracking().SingleAsync();
+ var audit = await db.Set<AttendanceAudit>().AsNoTracking().OrderBy(entry => entry.ModifiedAt).ToListAsync();
+ var rosterStudent = await db.Students.AsNoTracking().SingleAsync();
+ var expectedRecord = JsonSerializer.Serialize(new[] { record }, json);
+ Assert.Equal(expectedRecord, JsonSerializer.Serialize(
+     await repository.ReadRecordsAsync(session.Id, teacher, "Teacher", default), json));
+ Assert.Equal(expectedRecord, JsonSerializer.Serialize(await repository.HistoryAsync(student, default), json));
+ Assert.Equal(JsonSerializer.Serialize(audit, json), JsonSerializer.Serialize(
+     await repository.ReadAuditAsync(session.Id, teacher, "Admin", default), json));
+ Assert.Equal(JsonSerializer.Serialize(new[] { new
+ {
+     StudentId = student, rosterStudent.Name, rosterStudent.Email, Status = "Late", Record = record
+ } }, json), JsonSerializer.Serialize(await repository.ReadRosterAsync(session.Id, teacher, "Teacher", null, default), json));
+ await Assert.ThrowsAsync<ClassRuleException>(()=>repository.ReadRecordsAsync(session.Id,Guid.NewGuid(),"Teacher",default));
  await Assert.ThrowsAsync<ClassRuleException>(()=>repository.WriteAsync(session.Id,student,"User",input,null,default));
  await repository.WriteAsync(session.Id,teacher,"Teacher",[],student,default);
  Assert.Empty(db.Set<AttendanceRecord>());Assert.Equal(3,await db.Set<AttendanceAudit>().CountAsync());

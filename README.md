@@ -21,7 +21,7 @@ The backend is designed using a microservices-oriented architecture with API Gat
 - Test attempts, results, progress tracking, and learning history.
 - Mistake Notebook, Smart Review, and answer explanations.
 - Classroom, enrollment, assignment, schedule, attendance, and announcement management.
-- Class tuition orders, installments, cash receipts and waivers.
+- Center-issued accounts, email activation and manual classroom enrollment.
 - API Gateway routing with YARP.
 - Asynchronous communication with RabbitMQ and MassTransit.
 - Docker-based local development environment.
@@ -98,7 +98,7 @@ docker compose --profile identity up -d --build
 docker compose --profile learning up -d --build
 docker compose --profile assessment up -d --build
 docker compose --profile classroom up -d --build
-docker compose --profile payment up -d --build
+docker compose --profile notification up -d --build
 docker compose --profile notification up -d --build
 ```
 
@@ -106,7 +106,7 @@ Each profile starts the selected application service together with its required 
 
 Classroom class management, API contracts and migration setup are documented in [Manage Classes](docs/manage-classes.md).
 
-Tuition orders and the SePay integration are documented in the [LMS handoff](docs/lms-handoff.md).
+Account activation and enrollment are documented in the [LMS handoff](docs/lms-handoff.md).
 
 ### Run all services
 
@@ -194,9 +194,9 @@ docker compose --profile full config
 
 ```text
 identity
-learning
+classroom
+content
 assessment
-payment
 notification
 full
 ```

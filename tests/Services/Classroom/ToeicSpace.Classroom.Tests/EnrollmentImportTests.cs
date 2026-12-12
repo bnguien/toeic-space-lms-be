@@ -33,15 +33,18 @@ public sealed class EnrollmentImportTests
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddDbContext<ClassroomDbContext>(options => options.UseInMemoryDatabase(database, Root));
+        services.AddScoped<IFacilityRepository, FacilityRepository>();
         services.AddScoped<IClassRepository, ClassRepository>();
         services.AddScoped<IEnrollmentRepository, EnrollmentRepository>();
+        services.AddScoped<EnrollmentImportRowProcessor>();
+        services.AddScoped<IEnrollmentImportRowExecutor, ScopedEnrollmentImportRowExecutor>();
         services.AddScoped<IStudentReadRepository, StudentReadRepository>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         if (failFirstSave)
         {
             services.AddSingleton<FailOnceFlag>();
             services.AddScoped<IUnitOfWork>(sp => new FailOnceUnitOfWork(
-                new UnitOfWork(sp.GetRequiredService<ClassroomDbContext>()), sp.GetRequiredService<FailOnceFlag>()));
+                sp.GetRequiredService<ClassroomDbContext>(), sp.GetRequiredService<FailOnceFlag>()));
         }
         services.AddScoped<IEnrollmentImportReader, EnrollmentImportReader>();
         services.AddSingleton(TimeProvider.System);
@@ -139,7 +142,17 @@ public sealed class EnrollmentImportTests
         Assert.Equal(1, result.ImportedCount);
         Assert.Equal("concurrency_conflict", result.Rows[0].Code);
         Assert.NotNull(result.Rows[1].EnrollmentId);
-        Assert.Single(await scope.ServiceProvider.GetRequiredService<ClassroomDbContext>().ClassEnrollments.ToListAsync());
+        var requestDb = scope.ServiceProvider.GetRequiredService<ClassroomDbContext>();
+        var saveContexts = provider.GetRequiredService<FailOnceFlag>().SaveContexts;
+        Assert.Equal(2, saveContexts.Distinct().Count());
+        Assert.DoesNotContain(requestDb.ContextId.InstanceId, saveContexts);
+
+        await using var verificationScope = provider.CreateAsyncScope();
+        var verificationDb = verificationScope.ServiceProvider.GetRequiredService<ClassroomDbContext>();
+        var saved = Assert.Single(await verificationDb.ClassEnrollments.ToListAsync());
+        Assert.Equal(studentB, saved.StudentId);
+        var savedMessage = Assert.Single(await verificationDb.Set<LmsOutboxMessage>().ToListAsync());
+        Assert.Equal(studentB, Assert.Single(JsonSerializer.Deserialize<LmsActivityIntegrationEvent>(savedMessage.Payload)!.RecipientIds));
     }
 
     [Fact]
@@ -246,18 +259,19 @@ public sealed class EnrollmentImportTests
 
     private sealed class FailOnceFlag
     {
-        public bool ShouldFail = true;
+        public List<Guid> SaveContexts { get; } = [];
     }
 
-    private sealed class FailOnceUnitOfWork(IUnitOfWork inner, FailOnceFlag flag) : IUnitOfWork
+    private sealed class FailOnceUnitOfWork(ClassroomDbContext db, FailOnceFlag flag) : IUnitOfWork
     {
+        private readonly UnitOfWork inner = new(db);
+
         public Task<int> SaveChangesAsync(CancellationToken ct = default)
         {
-            if (flag.ShouldFail)
-            {
-                flag.ShouldFail = false;
+            flag.SaveContexts.Add(db.ContextId.InstanceId);
+            if (flag.SaveContexts.Count == 1)
                 throw new ClassRuleException("concurrency_conflict", "Simulated database failure.", 409);
-            }
+
             return inner.SaveChangesAsync(ct);
         }
 

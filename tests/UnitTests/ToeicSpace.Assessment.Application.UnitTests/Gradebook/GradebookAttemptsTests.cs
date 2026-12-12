@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using ToeicSpace.Assessment.API.Security;
+using ToeicSpace.BuildingBlocks.Security.Internal;
 using ToeicSpace.Assessment.Application.DTOs.Gradebook;
 using ToeicSpace.Assessment.Application.Features.Attempts.Queries.GetGradebookAttempts;
 using ToeicSpace.Assessment.Domain.Entities;
@@ -28,6 +28,16 @@ public sealed class InternalApiKeyTests
         Assert.False(InternalApiKeyAttribute.Matches(Key, Key[..^1]));
         Assert.False(InternalApiKeyAttribute.Matches(Key, string.Empty));
         Assert.False(InternalApiKeyAttribute.Matches(Key, Key.ToUpperInvariant()));
+    }
+
+    [Fact]
+    public async Task Assignment_internal_controller_requires_the_internal_key_filter()
+    {
+        Assert.Contains(typeof(ToeicSpace.Assessment.API.Controllers.InternalAssignmentAttemptsController)
+            .GetCustomAttributes(inherit: true), attribute => attribute is InternalApiKeyAttribute);
+        var (result, called) = await ExecuteFilter(Key, "forged-key");
+        Assert.IsType<UnauthorizedResult>(result);
+        Assert.False(called);
     }
 
     private static async Task<(IActionResult? Result, bool NextCalled)> ExecuteFilter(
@@ -59,6 +69,16 @@ public sealed class InternalApiKeyTests
     }
 
     [Fact]
+    public async Task Filter_rejects_whitespace_configuration_even_when_header_matches()
+    {
+        var whitespace = new string(' ', 32);
+        var (result, called) = await ExecuteFilter(whitespace, whitespace);
+
+        Assert.False(called);
+        Assert.Equal(StatusCodes.Status503ServiceUnavailable, Assert.IsType<StatusCodeResult>(result).StatusCode);
+    }
+
+    [Fact]
     public async Task Filter_returns_503_when_key_is_missing_or_too_short()
     {
         var (missingResult, missingNext) = await ExecuteFilter(null, Key);
@@ -71,11 +91,15 @@ public sealed class InternalApiKeyTests
     }
 
     [Fact]
-    public async Task Filter_returns_401_when_header_is_missing_or_wrong()
+    public async Task Filter_returns_401_when_header_is_missing_empty_or_wrong()
     {
         var (missingResult, missingNext) = await ExecuteFilter(Key, null);
         Assert.False(missingNext);
         Assert.IsType<UnauthorizedResult>(missingResult);
+
+        var (emptyResult, emptyNext) = await ExecuteFilter(Key, string.Empty);
+        Assert.False(emptyNext);
+        Assert.IsType<UnauthorizedResult>(emptyResult);
 
         var (wrongResult, wrongNext) = await ExecuteFilter(Key, "wrong-key");
         Assert.False(wrongNext);
@@ -97,11 +121,13 @@ public sealed class GetGradebookAttemptsTests
     private static readonly Guid Bob = Guid.NewGuid();
     private static readonly Guid Test1 = Guid.NewGuid();
     private static readonly Guid Set1 = Guid.NewGuid();
+    private static readonly Guid Assignment = Guid.NewGuid();
+    private static readonly Guid PracticeAssignment = Guid.NewGuid();
 
-    private static ToeicAttempt Attempt(Guid user, Guid? test, Guid? set, AttemptStatus status, DateTime start, int score = 500) =>
+    private static ToeicAttempt Attempt(Guid user, Guid? test, Guid? set, AttemptStatus status, DateTime start, int score = 500, Guid? assignmentId = null) =>
         new()
         {
-            UserId = user, TestId = test, PracticeSetId = set, Status = status, StartTime = start,
+            UserId = user, AssignmentId = assignmentId, TestId = test, PracticeSetId = set, Status = status, StartTime = start,
             EndTime = start.AddMinutes(30), TotalScore = score, Mode = test is null ? AttemptMode.Practice : AttemptMode.FullTest,
             Title = "t", TotalCorrect = 7, TotalQuestions = 10
         };
@@ -122,13 +148,16 @@ public sealed class GetGradebookAttemptsTests
     public async Task Returns_only_completed_attempts_of_requested_users_and_sources()
     {
         var result = await Run(
-            new([Alice], [new(GradebookSourceKind.Test, Test1), new(GradebookSourceKind.PracticeSet, Set1)], null, null),
+            new([Alice], [new(GradebookSourceKind.Test, Test1, Assignment), new(GradebookSourceKind.PracticeSet, Set1, PracticeAssignment)], null, null),
+            Attempt(Alice, Test1, null, AttemptStatus.Completed, Day, assignmentId: Assignment),
+            Attempt(Alice, null, Set1, AttemptStatus.Completed, Day.AddDays(1), assignmentId: PracticeAssignment),
             Attempt(Alice, Test1, null, AttemptStatus.Completed, Day),
-            Attempt(Alice, null, Set1, AttemptStatus.Completed, Day.AddDays(1)),
-            Attempt(Alice, Test1, null, AttemptStatus.InProgress, Day),
-            Attempt(Alice, Test1, null, AttemptStatus.Abandoned, Day),
-            Attempt(Bob, Test1, null, AttemptStatus.Completed, Day),
-            Attempt(Alice, Guid.NewGuid(), null, AttemptStatus.Completed, Day));
+            Attempt(Alice, Test1, null, AttemptStatus.Completed, Day, assignmentId: Guid.NewGuid()),
+            Attempt(Alice, Test1, null, AttemptStatus.Completed, Day, assignmentId: PracticeAssignment),
+            Attempt(Alice, Test1, null, AttemptStatus.InProgress, Day, assignmentId: Assignment),
+            Attempt(Alice, Test1, null, AttemptStatus.Abandoned, Day, assignmentId: Assignment),
+            Attempt(Bob, Test1, null, AttemptStatus.Completed, Day, assignmentId: Assignment),
+            Attempt(Alice, Guid.NewGuid(), null, AttemptStatus.Completed, Day, assignmentId: Assignment));
 
         Assert.Equal(2, result.Count);
         Assert.All(result, r => Assert.Equal(Alice, r.UserId));
@@ -139,19 +168,19 @@ public sealed class GetGradebookAttemptsTests
     public async Task A_test_id_never_matches_a_practice_set_filter_and_vice_versa()
     {
         var shared = Guid.NewGuid();
-        var result = await Run(new([Alice], [new(GradebookSourceKind.PracticeSet, shared)], null, null),
-            Attempt(Alice, shared, null, AttemptStatus.Completed, Day));
+        var result = await Run(new([Alice], [new(GradebookSourceKind.PracticeSet, shared, Assignment)], null, null),
+            Attempt(Alice, shared, null, AttemptStatus.Completed, Day, assignmentId: Assignment));
         Assert.Empty(result);
     }
 
     [Fact]
     public async Task Time_window_filters_by_start_time()
     {
-        var query = new GetGradebookAttemptsQuery([Alice], [new(GradebookSourceKind.Test, Test1)], Day, Day.AddDays(1));
+        var query = new GetGradebookAttemptsQuery([Alice], [new(GradebookSourceKind.Test, Test1, Assignment)], Day, Day.AddDays(1));
         var result = await Run(query,
-            Attempt(Alice, Test1, null, AttemptStatus.Completed, Day.AddDays(-1)),
-            Attempt(Alice, Test1, null, AttemptStatus.Completed, Day.AddHours(12)),
-            Attempt(Alice, Test1, null, AttemptStatus.Completed, Day.AddDays(2)));
+            Attempt(Alice, Test1, null, AttemptStatus.Completed, Day.AddDays(-1), assignmentId: Assignment),
+            Attempt(Alice, Test1, null, AttemptStatus.Completed, Day.AddHours(12), assignmentId: Assignment),
+            Attempt(Alice, Test1, null, AttemptStatus.Completed, Day.AddDays(2), assignmentId: Assignment));
         Assert.Single(result);
     }
 
@@ -161,9 +190,10 @@ public sealed class GetGradebookAttemptsTests
         var validator = new GetGradebookAttemptsValidator();
         GetGradebookAttemptsQuery Q(Guid[] users, GradebookSourceRef[] sources, DateTime? from = null, DateTime? to = null) =>
             new(users, sources, from, to);
-        var one = new GradebookSourceRef(GradebookSourceKind.Test, Test1);
+        var one = new GradebookSourceRef(GradebookSourceKind.Test, Test1, Assignment);
 
         Assert.True(validator.Validate(Q([Alice], [one])).IsValid);
+        Assert.False(validator.Validate(Q([Alice], [one with { AssignmentId = Guid.Empty }])).IsValid);
         Assert.False(validator.Validate(Q([], [one])).IsValid);
         Assert.False(validator.Validate(Q([Alice], [])).IsValid);
         Assert.False(validator.Validate(Q([.. Enumerable.Range(0, GetGradebookAttemptsValidator.MaxUsers + 1).Select(_ => Guid.NewGuid())], [one])).IsValid);

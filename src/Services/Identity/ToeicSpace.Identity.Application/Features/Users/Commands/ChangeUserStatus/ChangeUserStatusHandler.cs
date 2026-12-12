@@ -52,7 +52,7 @@ public sealed class ChangeUserStatusHandler
                 return user;
             }
 
-            if (status == UserStatus.Suspended)
+            if (status is UserStatus.Suspended or UserStatus.Inactive)
             {
                 await UserAdministrationRules.EnsureAnotherAdministratorRemainsAsync(_userRepository, user, ct);
             }
@@ -60,7 +60,7 @@ public sealed class ChangeUserStatusHandler
             user.Status = status;
             await _userRepository.SaveChangesAsync(ct);
 
-            if (status == UserStatus.Suspended)
+            if (status is UserStatus.Suspended or UserStatus.Inactive)
             {
                 await _refreshTokenRepository.RevokeAllForUserAsync(user.Id, ct);
             }

@@ -9,7 +9,7 @@ public sealed record ClassAssignmentDto(
     string Title,
     string? Instructions,
     AssignmentKind Kind,
-    Guid SourceId,
+    Guid? SourceId,
     string SourceTitle,
     int QuestionCount,
     int DurationMinutes,
@@ -18,7 +18,8 @@ public sealed record ClassAssignmentDto(
     AssignmentStatus Status,
     DateTime? PublishedAt,
     DateTime CreatedAt,
-    DateTime UpdatedAt);
+    DateTime UpdatedAt,
+    int? MaxAttempts = null, DateTime? CloseAt = null, decimal? MaxScore = null);
 
 /// <summary>Student view: published assignments only. Completion is read from the student's own Assessment attempts.</summary>
 public sealed record StudentAssignmentDto(
@@ -27,13 +28,15 @@ public sealed record StudentAssignmentDto(
     string Title,
     string? Instructions,
     AssignmentKind Kind,
-    Guid SourceId,
+    Guid? SourceId,
     string SourceTitle,
     int QuestionCount,
     int DurationMinutes,
     DateTime AvailableFrom,
     DateTime? DueAt,
-    bool IsOpen);
+    bool IsOpen,
+    int? MaxAttempts,
+    bool HasSubmitted, DateTime? CloseAt, decimal? MaxScore, string Availability);
 
 /// <summary>Where the student takes the assignment: an LMS path, or a configured practice app.</summary>
 public sealed record AssignmentLaunchDto(string Url);

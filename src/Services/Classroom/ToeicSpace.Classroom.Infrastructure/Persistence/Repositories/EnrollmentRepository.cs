@@ -40,7 +40,7 @@ public sealed class EnrollmentRepository(ClassroomDbContext db) : IEnrollmentRep
             var items = enrollments.Select(x =>
             {
                 students.TryGetValue(x.StudentId, out var projection);
-                return new EnrollmentWithStudent(x, projection?.Name, projection?.Email);
+                return new EnrollmentWithStudent(x, projection?.Name, projection?.Email, projection?.Status);
             }).ToArray();
             return new PagedResult<EnrollmentWithStudent>(items, page, pageSize, count);
         });

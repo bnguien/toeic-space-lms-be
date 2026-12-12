@@ -1,3 +1,4 @@
+using ToeicSpace.Classroom.API.Security;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -9,8 +10,9 @@ namespace ToeicSpace.Classroom.API.Controllers;
 
 [ApiController]
 [Route("api/v1/teachers/me/google-meet")]
-[Authorize(Roles = "Teacher")]
-public sealed class TeacherGoogleMeetController(ISender sender) : ControllerBase
+[Authorize(Policy = AuthorizationPolicies.TeachingSelf)]
+public sealed class TeacherGoogleMeetController(
+    ISender sender, IConfiguration configuration, IWebHostEnvironment environment) : ControllerBase
 {
     private Guid TeacherId => Guid.TryParse(User.FindFirst(AccessTokenDefaults.SubjectClaim)?.Value, out var id)
         ? id : throw new ClassRuleException("invalid_subject", "Invalid identity.", 401);
@@ -35,6 +37,15 @@ public sealed class TeacherGoogleMeetController(ISender sender) : ControllerBase
         [FromQuery] string? error, CancellationToken ct)
     {
         await sender.Send(new CompleteGoogleConnection(state, code, error), ct);
+
+        var successUrl = configuration["GoogleMeet:SuccessRedirectUri"];
+        if (string.IsNullOrWhiteSpace(successUrl) && environment.IsDevelopment())
+            successUrl = "http://localhost:15173/";
+
+        if (Uri.TryCreate(successUrl, UriKind.Absolute, out var destination) &&
+            (destination.Scheme == Uri.UriSchemeHttp || destination.Scheme == Uri.UriSchemeHttps))
+            return Redirect(destination.AbsoluteUri);
+
         return Ok(new { connected = true });
     }
 }

@@ -49,6 +49,7 @@ public sealed class GetPracticeSetsProgressHandler
         var active = await _access.Eligible()
             .AsNoTracking()
             .Where(attempt => attempt.UserId == owner
+                && attempt.AssignmentId == null
                 && attempt.Status == AttemptStatus.InProgress
                 && attempt.PracticeSetId != null
                 && setIds.Contains(attempt.PracticeSetId.Value)

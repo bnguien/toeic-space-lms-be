@@ -37,7 +37,7 @@ public sealed partial class ClassroomDbContext
         var audience = new Dictionary<Guid, Guid[]>();
         var names = new Dictionary<Guid, string>();
         async Task Add(LmsActivity type, Guid classId, Guid relatedId, Guid[]? recipients = null,
-            Guid? sessionTeacher = null, bool includeClassTeacher = true, string? extraDetail = null)
+            Guid? sessionTeacher = null, bool includeClassTeacher = true, string? extraDetail = null, string? navigationPath = null)
         {
             if (recipients == null)
             {
@@ -61,7 +61,7 @@ public sealed partial class ClassroomDbContext
                 names.Add(classId, name);
             }
             var detail = string.IsNullOrWhiteSpace(extraDetail) ? $"Lớp: {name}." : $"Lớp: {name}. {extraDetail}";
-            events.Add(new(type, recipients, relatedId, detail));
+            events.Add(new(type, recipients, relatedId, detail) { NavigationPath = navigationPath });
         }
 
         foreach (var entry in ChangeTracker.Entries().Where(x => x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted).ToArray())
@@ -78,6 +78,13 @@ public sealed partial class ClassroomDbContext
                 !Equals(entry.Property(field).OriginalValue, entry.Property(field).CurrentValue);
             switch (entry.Entity)
             {
+                case InstantMeeting room when room.MeetingUrl != null &&
+                    (room.IsActive ? Changed(nameof(room.MeetingUrl)) :
+                        Changed(nameof(room.EndedAt)) && !Changed(nameof(room.MeetingUrl))):
+                    await Add(room.IsActive ? LmsActivity.InstantMeetingStarted : LmsActivity.InstantMeetingEnded,
+                        room.ClassId, room.Id, includeClassTeacher: false,
+                        navigationPath: $"/my-classes/{room.ClassId:D}?tab=learn&meetingId={room.Id:D}");
+                    break;
                 case ClassEnrollment e when added && e.Status == EnrollmentStatus.Active && e.WithdrawnAt == null:
                     await Add(LmsActivity.StudentEnrolled, e.ClassId, e.ClassId, [e.StudentId]);
                     break;
@@ -123,6 +130,16 @@ public sealed partial class ClassroomDbContext
                         events.Add(new(audit.PreviousStatus == null ? LmsActivity.AttendanceAbsent : LmsActivity.AttendanceAdjusted,
                             [audit.StudentId], audit.ClassSessionId, ""));
                     break;
+                case AssignmentSubmission submission when added:
+                    var submittedAssignment = await ClassAssignments.AsNoTracking()
+                        .Where(x => x.Id == submission.AssignmentId)
+                        .Select(x => new { x.ClassId, x.Title }).SingleAsync(ct);
+                    var instructors = await ClassInstructors.AsNoTracking()
+                        .Where(x => x.ClassId == submittedAssignment.ClassId && x.UnassignedAt == null)
+                        .Select(x => x.TeacherId).Distinct().ToArrayAsync(ct);
+                    await Add(LmsActivity.AssignmentFilesSubmitted, submittedAssignment.ClassId,
+                        submittedAssignment.ClassId, instructors, extraDetail: $"Bài tập: {submittedAssignment.Title}.");
+                    break;
                 case ClassAssignment assignment when assignment.Status == AssignmentStatus.Published &&
                     (added || Changed(nameof(assignment.Status))):
                     // Related id is the class: the notice opens the class workspace on its assignments tab.
@@ -134,8 +151,29 @@ public sealed partial class ClassroomDbContext
                     await Add(LmsActivity.MeetChanged, lesson.ClassId, lesson.Id, sessionTeacher: lesson.TeacherId);
                     break;
                 case GradebookPublication pub when added:
-                    await Add(LmsActivity.GradePublished, pub.ClassId, pub.ClassId, includeClassTeacher: false,
-                        extraDetail: string.IsNullOrWhiteSpace(pub.AssignmentTitle) ? null : $"Bài tập: {pub.AssignmentTitle}.");
+                    var fileAssignment = await ClassAssignments.AsNoTracking()
+                        .AnyAsync(a => a.Id == pub.AssignmentId && a.ClassId == pub.ClassId && a.Kind == AssignmentKind.FileAssignment, ct);
+                    Guid[]? gradedRecipients = fileAssignment ? await (
+                        from result in AssignmentStudentResults.AsNoTracking()
+                        join submission in AssignmentSubmissions.AsNoTracking()
+                            on result.EffectiveSubmissionId equals (Guid?)submission.Id
+                        join enrollment in ClassEnrollments.AsNoTracking() on result.StudentId equals enrollment.StudentId
+                        where result.AssignmentId == pub.AssignmentId && submission.AssignmentId == result.AssignmentId &&
+                            submission.StudentId == result.StudentId && submission.Score != null &&
+                            enrollment.ClassId == pub.ClassId && enrollment.Status == EnrollmentStatus.Active && enrollment.WithdrawnAt == null
+                        select result.StudentId).Distinct().ToArrayAsync(ct) : null;
+                    await Add(LmsActivity.GradePublished, pub.ClassId, pub.ClassId, gradedRecipients, includeClassTeacher: false,
+                        extraDetail: string.IsNullOrWhiteSpace(pub.AssignmentTitle) ? null : $"Bài tập: {pub.AssignmentTitle}.",
+                        navigationPath: $"/my-classes/{pub.ClassId:D}?assignmentId={pub.AssignmentId:D}");
+                    break;
+                case AssignmentStudentResult result when result.Feedback is not null &&
+                    (added || entry.Property(nameof(result.Feedback)).OriginalValue == null):
+                    var feedbackAssignment = await ClassAssignments.AsNoTracking().SingleAsync(a => a.Id == result.AssignmentId, ct);
+                    if (feedbackAssignment.Kind == AssignmentKind.PracticeSet && feedbackAssignment.Status == AssignmentStatus.Published &&
+                        await ClassEnrollments.AsNoTracking().AnyAsync(e => e.ClassId == feedbackAssignment.ClassId &&
+                            e.StudentId == result.StudentId && e.Status == EnrollmentStatus.Active && e.WithdrawnAt == null, ct))
+                        await Add(LmsActivity.AssignmentFeedbackPublished, feedbackAssignment.ClassId, feedbackAssignment.ClassId,
+                            [result.StudentId], navigationPath: $"/my-classes/{feedbackAssignment.ClassId:D}?assignmentId={result.AssignmentId:D}");
                     break;
                 case ClassroomMaterial material when added && material.Status == "Published":
                     await AddMaterialNotice(material);

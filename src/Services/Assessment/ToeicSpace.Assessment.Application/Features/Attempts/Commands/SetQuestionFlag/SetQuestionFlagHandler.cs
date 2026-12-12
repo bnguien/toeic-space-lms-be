@@ -16,7 +16,7 @@ public sealed class SetQuestionFlagHandler : IRequestHandler<SetQuestionFlagComm
     }
 
     public Task<QuestionFlagDto> Handle(SetQuestionFlagCommand request, CancellationToken cancellationToken)
-        => _access.MutateAsync(request.AttemptId, async (attempt, _) =>
+        => _access.MutateAsync(request.AttemptId, async (attempt, _, closeAt) =>
         {
             if (_access.IsTimeUp(attempt))
             {
@@ -52,6 +52,7 @@ public sealed class SetQuestionFlagHandler : IRequestHandler<SetQuestionFlagComm
 
             answer.IsFlagged = request.Flagged;
             attempt.LastActivityAt = _access.Now;
+            _access.EnsureBeforeClose(closeAt);
             await _context.SaveChangesAsync(cancellationToken);
 
             return new QuestionFlagDto(row.Id, answer.IsFlagged);

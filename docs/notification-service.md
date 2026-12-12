@@ -62,7 +62,7 @@ Job CI `notification-integration` chạy hai host ASP.NET Core với Redis 7, Ra
 
 ### Sự kiện nghiệp vụ LMS
 
-Các producer dưới đây ghi sự kiện cùng giao dịch với thay đổi nghiệp vụ. Classroom, Payment và Content có bảng riêng `LmsOutboxMessages`, index trên `ProcessedOn, OccurredOn`. Áp dụng migration `AddLmsActivityOutbox` ở cả ba database trước khi chạy phiên bản mới. Identity dùng bảng outbox hiện hữu. Consumer `LmsActivityConsumer` nhận `LmsActivityIntegrationEvent` qua queue `notification-lms-activity`. Tạo binding trước khi bật producer. Dispatcher giữ nguyên ID qua các lần publish lại. Với ba outbox mới, bản ghi chưa xử lý đạt 50 lần lỗi cần được vận hành kiểm tra và đặt lại Attempts sau khi xử lý nguyên nhân.
+Các producer dưới đây ghi sự kiện cùng giao dịch với thay đổi nghiệp vụ. Classroom và Content có bảng riêng `LmsOutboxMessages`, index trên `ProcessedOn, OccurredOn`. Áp dụng migration `AddLmsActivityOutbox` ở hai database này trước khi chạy phiên bản mới. Identity dùng bảng outbox hiện hữu. Consumer `LmsActivityConsumer` nhận `LmsActivityIntegrationEvent` qua queue `notification-lms-activity`. Tạo binding trước khi bật producer. Dispatcher giữ nguyên ID qua các lần publish lại. Với các outbox này, bản ghi chưa xử lý đạt 50 lần lỗi cần được vận hành kiểm tra và đặt lại Attempts sau khi xử lý nguyên nhân.
 
 | Service và producer | Type trả cho Frontend | Người nhận | relatedEntityId |
 |---|---|---|---|
@@ -74,8 +74,6 @@ Các producer dưới đây ghi sự kiện cùng giao dịch với thay đổi 
 | Classroom · tạo riêng, đổi thời gian/phòng, hủy, đổi Meet | SessionAdded, SessionUpdated, SessionCancelled, MeetChanged | Học viên và giáo viên phụ trách | Buổi học |
 | Classroom · audit điểm danh | AttendanceAbsent, AttendanceAdjusted | Học viên liên quan | Buổi học |
 | Identity · chuyển trạng thái, đổi vai trò, đổi/reset mật khẩu | AccountActivated, AccountSuspended, AccountUnlocked, RoleChanged, PasswordChanged | Chủ tài khoản | Tài khoản |
-| Payment · tạo khoản thu, SePay/tiền mặt, miễn giảm | TuitionCreated, TuitionPaymentRecorded, TuitionWaived | Học viên đứng tên khoản thu | Khoản thu |
-| Payment · giao dịch Unmatched, Ambiguous, Overpaid | ReconciliationRequired | Admin đang hoạt động do Identity xác định qua PaymentReconciliationRequested | Giao dịch |
 | Content · CreateComment | GrammarCommentReplied | Tác giả bình luận được trả lời, loại trừ tự trả lời | null |
 
 Frontend dùng `source`, `type` và `relatedEntityId` để xác định đối tượng. Các loại mới hiện trả `navigationPath = null`. Hiển thị nội dung khi chưa có màn hình đích phù hợp. Trạng thái thanh toán một phần hoặc tất toán nằm trong nội dung thông báo. Sau reconnect, tải lại danh sách và số chưa đọc qua REST.

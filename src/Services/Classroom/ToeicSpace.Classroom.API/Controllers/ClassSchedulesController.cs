@@ -1,3 +1,4 @@
+using ToeicSpace.Classroom.API.Security;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -11,21 +12,21 @@ using ToeicSpace.Classroom.Application.Features.Schedules.Queries.GetSchedule;
 using ToeicSpace.Classroom.Application.Features.Schedules.Queries.ListSchedules;
 using ToeicSpace.Classroom.Application.Features.Schedules.Queries.GetScheduleAudit;
 using ToeicSpace.Classroom.Application.Features.StudentConflicts.Queries;
-using ToeicSpace.Classroom.Domain.Entities;
+using ToeicSpace.Classroom.API.Contracts.Schedules;
 using ToeicSpace.Classroom.Domain.Exceptions;
 
 namespace ToeicSpace.Classroom.API.Controllers;
 
 [ApiController]
 [Route("api/v1/classes/{classId:guid}/schedules")]
-[Authorize(Policy = "Admin")]
+[Authorize(Policy = AuthorizationPolicies.ScheduleManage)]
 public sealed class ClassSchedulesController(ISender sender) : ControllerBase
 {
     private Guid AdminId => Guid.TryParse(User.FindFirst(AccessTokenDefaults.SubjectClaim)?.Value, out var id)
         ? id : throw new ClassRuleException("invalid_subject", "Invalid identity.", 401);
 
     [HttpPost]
-    public async Task<ActionResult<ClassSchedule>> Create(Guid classId, ScheduleInput input, CancellationToken ct)
+    public async Task<ActionResult<ClassScheduleDto>> Create(Guid classId, ScheduleInput input, CancellationToken ct)
     {
         var result = await sender.Send(new CreateScheduleCommand(input with { ClassId = classId }, AdminId), ct);
         return CreatedAtAction(nameof(Get), new { classId, id = result.Id }, result);
@@ -38,11 +39,11 @@ public sealed class ClassSchedulesController(ISender sender) : ControllerBase
             detailsPage is { } page ? new ConflictDetailsRequest(page, detailsPageSize) : null), ct);
 
     [HttpGet]
-    public Task<IReadOnlyList<ClassSchedule>> List(Guid classId, CancellationToken ct) =>
+    public Task<IReadOnlyList<ClassScheduleDto>> List(Guid classId, CancellationToken ct) =>
         sender.Send(new ListSchedulesQuery(classId), ct);
 
     [HttpGet("{id:guid}")]
-    public async Task<ClassSchedule> Get(Guid classId, Guid id, CancellationToken ct)
+    public async Task<ClassScheduleDto> Get(Guid classId, Guid id, CancellationToken ct)
     {
         var result = await sender.Send(new GetScheduleQuery(id), ct);
         if (result.ClassId != classId) throw new ClassRuleException("schedule_not_found", "Schedule not found.", 404);
@@ -84,8 +85,4 @@ public sealed class ClassSchedulesController(ISender sender) : ControllerBase
     [HttpPost("cancel-sessions")]
     public Task<SessionOperationResult> BulkCancel(Guid classId, CancelRangeRequest body, CancellationToken ct) =>
         sender.Send(new BulkCancelSessionsCommand(classId, body.From, body.To, body.Reason, AdminId), ct);
-
-    public sealed record UpdateScheduleRequest(ScheduleInput Input, int ExpectedVersion);
-    public sealed record ScheduleUpdateResponse(ClassSchedule Schedule, SessionOperationResult Sessions);
-    public sealed record CancelRangeRequest(DateTime From, DateTime To, string Reason);
 }

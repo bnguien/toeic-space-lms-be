@@ -20,6 +20,7 @@ public sealed class GradebookExporter : IGradebookExporter
         CellStatus.Late => "Nộp muộn",
         CellStatus.Overdue => "Quá hạn",
         CellStatus.Pending => "Chờ công bố",
+        CellStatus.Submitted => "Đã nộp, chưa có điểm chính thức",
         _ => "Chưa làm"
     };
 

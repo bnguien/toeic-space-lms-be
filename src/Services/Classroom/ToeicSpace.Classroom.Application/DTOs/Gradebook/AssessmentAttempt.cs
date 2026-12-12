@@ -15,7 +15,9 @@ public sealed record AssessmentAttempt(
     int ListeningScore,
     int ReadingScore,
     int TotalCorrect,
-    int TotalQuestions)
+    int TotalQuestions,
+    Guid? AssignmentId,
+    string Status)
 {
     public DateTime SubmittedAt => EndTime ?? StartTime;
 }

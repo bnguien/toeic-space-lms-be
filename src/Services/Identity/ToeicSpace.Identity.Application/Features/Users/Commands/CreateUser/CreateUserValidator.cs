@@ -22,7 +22,7 @@ public sealed class CreateUserValidator : AbstractValidator<CreateUserCommand>
             .WithMessage("Phone must be a valid Vietnamese mobile phone number.");
 
         RuleFor(command => command.Role)
-            .Must(role => UserAdministrationRules.TryParseRole(role, out _))
-            .WithMessage("Role must be User, Teacher or Admin.");
+            .Must(role => UserAdministrationRules.TryParseRole(role, out var parsed) && parsed != ToeicSpace.Identity.Domain.Enums.UserRole.Admin)
+            .WithMessage("Role must be User or Teacher.");
     }
 }

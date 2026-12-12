@@ -25,6 +25,8 @@ public sealed class LmsActivityConsumer(ISender sender) : IConsumer<LmsActivityI
             LmsActivity.SessionAdded => ("Classroom", "Lớp có buổi học mới"),
             LmsActivity.SessionUpdated => ("Classroom", "Thời gian hoặc phòng học đã thay đổi"),
             LmsActivity.SessionCancelled => ("Classroom", "Buổi học đã bị hủy"),
+            LmsActivity.InstantMeetingStarted => ("Classroom", "Giáo viên đã mở phòng Google Meet"),
+            LmsActivity.InstantMeetingEnded => ("Classroom", "Phòng học trên LMS đã đóng"),
             LmsActivity.MeetChanged => ("Classroom", "Liên kết Google Meet đã thay đổi"),
             LmsActivity.AttendanceAbsent => ("Classroom", "Bạn được ghi nhận vắng mặt"),
             LmsActivity.AttendanceAdjusted => ("Classroom", "Kết quả điểm danh của bạn đã được cập nhật"),
@@ -35,16 +37,14 @@ public sealed class LmsActivityConsumer(ISender sender) : IConsumer<LmsActivityI
             LmsActivity.AccountUnlocked => ("Identity", "Tài khoản của bạn đã được mở khóa"),
             LmsActivity.PasswordChanged => ("Identity", "Mật khẩu của bạn đã được thay đổi"),
             LmsActivity.RoleChanged => ("Identity", "Quyền truy cập của bạn đã được cập nhật"),
-            LmsActivity.TuitionCreated => ("Payment", "Bạn có khoản học phí mới"),
-            LmsActivity.TuitionPaymentRecorded => ("Payment", "Đã ghi nhận thanh toán học phí"),
-            LmsActivity.TuitionWaived => ("Payment", "Bạn được miễn giảm học phí"),
-            LmsActivity.ReconciliationRequired => ("Payment", "Có giao dịch cần đối soát"),
             LmsActivity.GrammarCommentReplied => ("Content", "Có người trả lời bình luận Grammar của bạn"),
             LmsActivity.GradePublished => ("Classroom", "Điểm bài tập đã được công bố"),
             LmsActivity.GradeUnpublished => ("Classroom", "Điểm bài tập đã được gỡ công bố"),
             LmsActivity.AssignmentOverdue => ("Classroom", "Bạn có bài tập quá hạn"),
             LmsActivity.ClassroomMaterialAdded => ("Classroom", "Giáo viên đã thêm học liệu mới"),
             LmsActivity.ClassroomMaterialPublished => ("Classroom", "Học liệu đã được công bố"),
+            LmsActivity.AssignmentFeedbackPublished => ("Classroom", "Giáo viên đã gửi nhận xét bài tập"),
+            LmsActivity.AssignmentFilesSubmitted => ("Classroom", "Học viên đã nộp bài tập"),
             LmsActivity.AssignmentPublished => ("Classroom", "Lớp có bài tập mới"),
             LmsActivity.ClassPaused => ("Classroom", "Lớp học tạm ngưng"),
             LmsActivity.ClassResumed => ("Classroom", "Lớp học đã hoạt động lại"),
@@ -52,7 +52,7 @@ public sealed class LmsActivityConsumer(ISender sender) : IConsumer<LmsActivityI
         };
         var body = string.IsNullOrWhiteSpace(message.Detail) ? title : $"{title}. {message.Detail}";
         return new(message.RecipientIds, title, body, message.Activity.ToString(), source, message.Id,
-            message.RelatedEntityId, null);
+            message.RelatedEntityId, message.NavigationPath);
     }
 }
 

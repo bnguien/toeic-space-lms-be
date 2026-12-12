@@ -8,6 +8,7 @@ using ToeicSpace.Classroom.Application.Mappings;
 using ToeicSpace.Classroom.Application.Services;
 using ToeicSpace.Classroom.Domain.Entities;
 using ToeicSpace.Classroom.Domain.Enums;
+using ToeicSpace.Classroom.Domain.Exceptions;
 
 namespace ToeicSpace.Classroom.Application.Features.Assignments.Commands.CreateAssignment;
 
@@ -24,13 +25,17 @@ public sealed class CreateAssignmentHandler(
         await access.EnsureEditableAsync(request.ClassId, request.ActorId, request.IsAdmin, ct);
         var availableFrom = UtcTime.Normalize(request.AvailableFrom);
         var dueAt = UtcTime.Normalize(request.DueAt);
-        ClassAssignment.ValidateWindow(availableFrom, dueAt);
+        var closeAt = UtcTime.Normalize(request.CloseAt);
+        ClassAssignment.ValidateWindow(availableFrom, dueAt, closeAt);
+        if (request.Kind == AssignmentKind.FileAssignment && request.SourceId is not null)
+            throw new ClassRuleException("assignment_source_invalid",
+                "A file assignment does not use an assessment source.");
 
-        var source = request.Kind == AssignmentKind.Test
-            ? await catalog.GetPublishedSourceAsync(request.Kind, request.SourceId, ct)
-              ?? throw AssignmentSource.Unavailable()
+        var source = request.Kind == AssignmentKind.FileAssignment ? null : request.Kind == AssignmentKind.Test
+            ? await catalog.GetPublishedSourceAsync(request.Kind, request.SourceId!.Value, ct)
+              ?? throw ClassRuleException.AssignmentSourceUnavailable()
             : await catalog.DrawPracticeSetAsync(request.Title.Trim(), request.Practice!,
-                await AssignmentSource.UsedPracticeSetsAsync(assignments, request.ClassId, ct), ct);
+                await assignments.ListUsedPracticeSetIdsAsync(request.ClassId, ct), ct);
         var now = clock.GetUtcNow().UtcDateTime;
         var entity = new ClassAssignment
         {
@@ -38,11 +43,15 @@ public sealed class CreateAssignmentHandler(
             Title = request.Title.Trim(),
             Instructions = string.IsNullOrWhiteSpace(request.Instructions) ? null : request.Instructions.Trim(),
             AvailableFrom = availableFrom,
+            MaxAttempts = request.MaxAttempts,
             DueAt = dueAt,
+            CloseAt = closeAt,
+            Kind = request.Kind,
+            MaxScore = request.Kind == AssignmentKind.FileAssignment ? request.MaxScore ?? 100 : null,
             CreatedAt = now,
             CreatedBy = request.ActorId
         };
-        AssignmentSource.Apply(entity, source);
+        if (source is not null) entity.ApplyAssessmentSource(source);
         entity.SetStatus(request.Status, now);
         entity.Touch(request.ActorId, now);
 

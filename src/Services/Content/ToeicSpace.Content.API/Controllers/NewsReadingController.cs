@@ -1,3 +1,4 @@
+using ToeicSpace.Content.API.Security;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -16,7 +17,7 @@ namespace ToeicSpace.Content.API.Controllers;
 /// <summary>The signed-in learner's reading of news articles (any role; learner = JWT <c>sub</c>).</summary>
 [ApiController]
 [Route("api/v1/news")]
-[Authorize]
+[Authorize(Policy = AuthorizationPolicies.LearningUse)]
 [EnableRateLimiting(NewsRateLimits.Write)]
 public sealed class NewsReadingController(ISender sender) : ControllerBase
 {

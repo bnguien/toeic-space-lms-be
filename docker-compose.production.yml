@@ -1,0 +1,28 @@
+# Keep the gateway as the only published backend endpoint.
+services:
+  messagebroker:
+    ports: !reset []
+  redis:
+    ports: !reset []
+  identity-db:
+    ports: !reset []
+  identity-api:
+    ports: !reset []
+  assessment-db:
+    ports: !reset []
+  assessment-api:
+    ports: !reset []
+  content-db:
+    ports: !reset []
+  content-api:
+    ports: !reset []
+  classroom-db:
+    ports: !reset []
+  classroom-api:
+    ports: !reset []
+  notification-db:
+    ports: !reset []
+  notification-api:
+    ports: !reset []
+  notification-api-b:
+    ports: !reset []

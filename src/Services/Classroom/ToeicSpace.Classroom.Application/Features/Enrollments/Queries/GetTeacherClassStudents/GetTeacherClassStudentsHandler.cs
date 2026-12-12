@@ -19,6 +19,6 @@ public sealed class GetTeacherClassStudentsHandler(IClassRepository classes, IEn
         var page = await enrollments.ListAsync(request.ClassId, EnrollmentStatus.Active, null,
             request.Page, request.PageSize, ct);
         return new PagedResult<ClassEnrollmentDto>(page.Items.Select(x =>
-            x.Enrollment.ToDto(x.StudentName, x.StudentEmail)).ToArray(), page.Page, page.PageSize, page.TotalCount);
+            x.Enrollment.ToDto(x.StudentName, x.StudentEmail, x.AccountStatus)).ToArray(), page.Page, page.PageSize, page.TotalCount);
     }
 }
