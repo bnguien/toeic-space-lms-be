@@ -11,7 +11,7 @@ namespace ToeicSpace.Classroom.Application.Features.Enrollments.Commands.EnrollS
 
 public sealed class EnrollStudentHandler(
     IClassRepository classes, IEnrollmentRepository enrollments, StudentEligibilityService students,
-    IUnitOfWork unitOfWork, TimeProvider clock, ILogger<EnrollStudentHandler> logger)
+    IFacilityRepository facilities, IUnitOfWork unitOfWork, TimeProvider clock, ILogger<EnrollStudentHandler> logger)
     : IRequestHandler<EnrollStudentCommand, ClassEnrollmentDto>
 {
     public async Task<ClassEnrollmentDto> Handle(EnrollStudentCommand request, CancellationToken ct)
@@ -35,6 +35,15 @@ public sealed class EnrollStudentHandler(
             throw new ClassRuleException("already_enrolled", "Student is already enrolled in this class.", 409);
         }
 
+        var capacity = entity.MaxStudents;
+        if (entity.DefaultRoomId is { } roomId)
+        {
+            var room = await facilities.RoomAsync(roomId, ct) ?? throw ClassRuleException.NotFound();
+            capacity = Math.Min(capacity, room.Capacity);
+        }
+        if (await facilities.ActiveEnrollmentCountAsync(entity.Id, ct) >= capacity)
+            throw new ClassRuleException("class_full", "The classroom has reached its capacity.", 409);
+
         var now = clock.GetUtcNow().UtcDateTime;
         var enrollment = new ClassEnrollment
         {
@@ -46,6 +55,6 @@ public sealed class EnrollStudentHandler(
         await unitOfWork.SaveChangesAsync(ct);
         logger.LogInformation("Enrollment {EnrollmentId} created for student {StudentId} in class {ClassId} by {AdminId}",
             enrollment.Id, request.StudentId, entity.Id, request.AdminId);
-        return enrollment.ToDto(student.Name, student.Email);
+        return enrollment.ToDto(student.Name, student.Email, student.Status);
     }
 }

@@ -1,11 +1,12 @@
 using ToeicSpace.Assessment.Application.Interfaces.Persistence;
 using ToeicSpace.Assessment.Application.Interfaces.Security;
+using ToeicSpace.Assessment.Application.Models.Attempts;
 
 namespace ToeicSpace.Assessment.Application.Services.Attempts;
 
 /// <summary>
 /// Ownership, lifecycle and locking rules shared by every attempt use case.
-/// All mutations of one learner's attempts on one source (test or practice set) are serialized by the
+/// All mutations use the learner's assignment fence or independent source fence, backed by the
 /// <see cref="PracticeAttemptState"/> fence row, locked with <c>FOR UPDATE</c> before anything else.
 /// </summary>
 public sealed class AttemptAccess
@@ -22,15 +23,18 @@ public sealed class AttemptAccess
     private readonly IAssessmentDbContext _context;
     private readonly ICurrentUserService _currentUser;
     private readonly TimeProvider _timeProvider;
+    private readonly IAssignmentWorkPolicyReader? _policies;
 
     public AttemptAccess(
         IAssessmentDbContext context,
         ICurrentUserService currentUser,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        IAssignmentWorkPolicyReader? policies = null)
     {
         _context = context;
         _currentUser = currentUser;
         _timeProvider = timeProvider;
+        _policies = policies;
     }
 
     /// <summary>
@@ -88,9 +92,45 @@ public sealed class AttemptAccess
             && attempt.Snapshot != null
             && attempt.Snapshot.SchemaVersion == 1);
 
-    public IQueryable<ToeicAttempt> InProgressFor(Guid owner, Guid sourceId)
+    public async Task<DateTime?> EnsureAssignmentOpenAsync(Guid? assignmentId, CancellationToken ct)
+    {
+        if (assignmentId is not { } id) return null;
+        var policy = await ReadPolicyAsync(id, ct);
+        EnsureBeforeClose(policy.CloseAt);
+        if (!policy.IsOpen)
+            throw AppException.Conflict("This assignment is not open.", "assignment_not_open");
+        return policy.CloseAt;
+    }
+
+    public void EnsureBeforeClose(DateTime? closeAt)
+    {
+        if (closeAt is { } close && Now >= close)
+            throw AppException.Conflict("This assignment is closed.", "assignment_closed");
+    }
+
+    public Task<AssignmentWorkPolicy> ReadPolicyAsync(Guid assignmentId, CancellationToken ct) =>
+        _policies?.GetAsync(assignmentId, ct) ??
+        throw new AppException(ErrorType.ServiceUnavailable, "The assignment policy is temporarily unavailable.", "assignment_policy_unavailable");
+
+    public static Guid FenceKey(ToeicAttempt attempt) => attempt.AssignmentId ?? SourceId(attempt);
+
+    // Runs under the per-student assignment fence. All created rows consume a slot.
+    public async Task EnsureAssignmentAttemptAvailableAsync(AssignmentAttemptContext? assignment, Guid sourceId, bool isTest, CancellationToken ct)
+    {
+        if (assignment is null) return;
+
+        var attempts = _context.ToeicAttempts.Where(a => a.UserId == assignment.StudentId &&
+            a.AssignmentId == assignment.AssignmentId);
+        if (await attempts.AnyAsync(a => isTest ? a.TestId != sourceId : a.PracticeSetId != sourceId, ct))
+            throw AppException.Conflict("The assignment source does not match prior attempts.", "assignment_source_mismatch");
+        if (assignment.MaxAttempts is { } limit && await attempts.CountAsync(ct) >= limit)
+            throw AppException.Conflict("The assignment attempt limit has been reached.", "assignment_attempt_limit_reached");
+    }
+
+    public IQueryable<ToeicAttempt> InProgressFor(Guid owner, Guid sourceId, Guid? assignmentId = null)
         => Eligible().Where(attempt => attempt.UserId == owner
             && attempt.Status == AttemptStatus.InProgress
+            && attempt.AssignmentId == assignmentId
             && (attempt.TestId == sourceId || attempt.PracticeSetId == sourceId));
 
     /// <summary>Loads an attempt of the current learner. Other users' attempts are reported as unavailable.</summary>
@@ -118,16 +158,20 @@ public sealed class AttemptAccess
     /// </summary>
     public async Task<T> MutateAsync<T>(
         Guid id,
-        Func<ToeicAttempt, PracticeAttemptState, Task<T>> mutate,
+        Func<ToeicAttempt, PracticeAttemptState, DateTime?, Task<T>> mutate,
         CancellationToken cancellationToken)
     {
         var owner = RequireLearner();
         var initial = await LoadOwnedAsync(id, track: false, cancellationToken);
 
-        var result = await _context.ExecuteAttemptUpdateAsync(owner, SourceId(initial), async () =>
+        var result = await _context.ExecuteAttemptUpdateAsync(owner, FenceKey(initial), async () =>
         {
             var attempt = await LoadOwnedAsync(id, track: true, cancellationToken);
-            var state = await FenceAsync(owner, SourceId(attempt), cancellationToken);
+            var state = await FenceAsync(owner, FenceKey(attempt), cancellationToken);
+
+            var closeAt = attempt.Status == AttemptStatus.InProgress
+                ? await EnsureAssignmentOpenAsync(attempt.AssignmentId, cancellationToken)
+                : null;
 
             if (IsExpired(attempt))
             {
@@ -135,7 +179,7 @@ public sealed class AttemptAccess
                 return (Expired: true, Value: default(T)!);
             }
 
-            return (Expired: false, Value: await mutate(attempt, state));
+            return (Expired: false, Value: await mutate(attempt, state, closeAt));
         }, cancellationToken);
 
         return result.Expired ? throw Unavailable() : result.Value;
@@ -158,9 +202,15 @@ public sealed class AttemptAccess
         return state;
     }
 
-    /// <summary>Deletes only attempt-owned progress; sources and retained media are preserved.</summary>
+    /// <summary>Discards progress. Assigned rows are retained as abandoned so they still consume a slot.</summary>
     public async Task DeleteAsync(ToeicAttempt attempt, PracticeAttemptState state, CancellationToken cancellationToken)
     {
+        if (attempt.AssignmentId is not null)
+        {
+            await AbandonAsync(attempt, state, cancellationToken);
+            return;
+        }
+
         _context.ToeicAttemptAnswers.RemoveRange(
             await _context.ToeicAttemptAnswers.Where(item => item.AttemptId == attempt.Id).ToListAsync(cancellationToken));
         _context.ToeicAttemptQuestions.RemoveRange(

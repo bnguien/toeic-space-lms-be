@@ -62,6 +62,7 @@ public static class AttemptSnapshotFactory
         {
             Id = Guid.NewGuid(),
             UserId = draft.UserId,
+            AssignmentId = draft.AssignmentId,
             TestId = draft.TestId,
             PracticeSetId = draft.PracticeSetId,
             Mode = draft.Mode,

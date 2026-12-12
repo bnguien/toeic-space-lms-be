@@ -46,7 +46,7 @@ public sealed class CleanupAttemptsHandler : IRequestHandler<CleanupAttemptsComm
                 && attempt.Deadline <= cutoff)
             .OrderBy(attempt => attempt.Deadline)
             .Take(AttemptCleanupResult.BatchSize)
-            .Select(attempt => new { attempt.Id, attempt.UserId, attempt.TestId, attempt.PracticeSetId })
+            .Select(attempt => new { attempt.Id, attempt.UserId, attempt.TestId, attempt.PracticeSetId, attempt.AssignmentId })
             .ToListAsync(cancellationToken);
 
         var submitted = 0;
@@ -57,7 +57,7 @@ public sealed class CleanupAttemptsHandler : IRequestHandler<CleanupAttemptsComm
             try
             {
                 submitted += await _context.ExecuteAttemptUpdateAsync(candidate.UserId,
-                    candidate.TestId ?? candidate.PracticeSetId!.Value, async () =>
+                    candidate.AssignmentId ?? candidate.TestId ?? candidate.PracticeSetId!.Value, async () =>
                     {
                         var attempt = await _access.Eligible()
                             .SingleOrDefaultAsync(item => item.Id == candidate.Id, cancellationToken);
@@ -68,7 +68,17 @@ public sealed class CleanupAttemptsHandler : IRequestHandler<CleanupAttemptsComm
                         }
 
                         var content = await _contentReader.LoadAsync(attempt, trackAnswers: true, cancellationToken);
-                        await _grader.SubmitAsync(content, _access.Now, cancellationToken);
+                        var submittedAt = _access.Now;
+                        if (attempt.AssignmentId is { } assignmentId)
+                        {
+                            var policy = await _access.ReadPolicyAsync(assignmentId, cancellationToken);
+                            // Closing has no grace period. Use the effective deadline rather than the worker's run time.
+                            var deadline = attempt.Deadline!.Value;
+                            submittedAt = policy.CloseAt is { } close && close < deadline ? close : deadline;
+                        }
+                        // A teacher can shorten the window retroactively. Never grade an attempt as submitted before it started.
+                        submittedAt = submittedAt < attempt.StartTime ? attempt.StartTime : submittedAt;
+                        await _grader.SubmitAsync(content, submittedAt, cancellationToken);
                         return 1;
                     }, cancellationToken);
             }
@@ -98,7 +108,7 @@ public sealed class CleanupAttemptsHandler : IRequestHandler<CleanupAttemptsComm
                 && attempt.LastActivityAt <= cutoff)
             .OrderBy(attempt => attempt.LastActivityAt)
             .Take(AttemptCleanupResult.BatchSize)
-            .Select(attempt => new { attempt.Id, attempt.UserId, attempt.TestId, attempt.PracticeSetId })
+            .Select(attempt => new { attempt.Id, attempt.UserId, attempt.TestId, attempt.PracticeSetId, attempt.AssignmentId })
             .ToListAsync(cancellationToken);
 
         var deleted = 0;
@@ -106,7 +116,7 @@ public sealed class CleanupAttemptsHandler : IRequestHandler<CleanupAttemptsComm
 
         foreach (var candidate in candidates)
         {
-            var sourceId = candidate.TestId ?? candidate.PracticeSetId!.Value;
+            var sourceId = candidate.AssignmentId ?? candidate.TestId ?? candidate.PracticeSetId!.Value;
 
             try
             {

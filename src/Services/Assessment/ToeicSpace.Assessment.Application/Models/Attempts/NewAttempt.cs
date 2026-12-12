@@ -14,4 +14,5 @@ public sealed record NewAttempt(
     AttemptSnapshotDocument Document,
     IReadOnlyList<QuestionSnapshot> Questions,
     int? TimeLimitSeconds,
-    DateTime Now);
+    DateTime Now,
+    Guid? AssignmentId = null);

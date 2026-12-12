@@ -1,3 +1,5 @@
+using ToeicSpace.Identity.API.Security;
+using ToeicSpace.Identity.Application.Features.Users.Commands.ResendActivation;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -23,10 +25,9 @@ namespace ToeicSpace.Identity.API.Controllers;
 [ApiController]
 [Route("api/v1/admin/users")]
 [Produces("application/json")]
-[Authorize(Roles = AdministratorRole)]
+[Authorize(Policy = AuthorizationPolicies.UsersManage)]
 public sealed class AdminUsersController : ControllerBase
 {
-    private const string AdministratorRole = "Admin";
 
     private readonly IMediator _mediator;
 
@@ -58,6 +59,10 @@ public sealed class AdminUsersController : ControllerBase
         return Ok(result);
     }
 
+    [HttpPost("{userId:guid}/resend-activation")]
+    public async Task<IActionResult> ResendActivation(Guid userId, CancellationToken ct)
+        => Ok(new { activationEmailSent = await _mediator.Send(new ResendActivationCommand(userId), ct) });
+
     [HttpGet("stats")]
     [SwaggerOperation(
         Summary = "Count users",
@@ -82,7 +87,7 @@ public sealed class AdminUsersController : ControllerBase
     [HttpPost]
     [SwaggerOperation(
         Summary = "Create a user",
-        Description = "Creates an active, verified account. The temporary password is only returned in this response.")]
+        Description = "Creates a pending account and emails its temporary password.")]
     [ProducesResponseType(typeof(CreateUserResult), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> CreateUser(

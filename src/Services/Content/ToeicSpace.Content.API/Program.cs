@@ -23,7 +23,8 @@ builder.Services.AddTrustedForwardedHeaders(builder.Configuration);
 builder.Services.AddToeicSpaceJwtAuthentication(builder.Configuration);
 builder.Services.AddAuthorizationBuilder()
     .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
-    .AddPolicy("Admin", policy => policy.RequireRole("Admin"))
+    .AddPolicy(AuthorizationPolicies.ContentManage, policy => policy.RequireAuthenticatedUser().RequireRole("Admin"))
+    .AddPolicy(AuthorizationPolicies.LearningUse, policy => policy.RequireAuthenticatedUser())
     .AddPolicy(AuthorizationPolicies.AnalyticsReader, policy => policy
         .RequireAuthenticatedUser()
         .RequireRole(AuthorizationPolicies.AnalyticsReaderRoles));

@@ -11,13 +11,16 @@ public sealed class CreateAssignmentCommand : IRequest<ClassAssignmentDto>
     public AssignmentKind Kind { get; init; }
 
     /// <summary>Tests: the published test to give.</summary>
-    public Guid SourceId { get; init; }
+    public Guid? SourceId { get; init; }
 
     /// <summary>Practice: what to draw; the drawn set becomes the source.</summary>
     public PracticeDrawInput? Practice { get; init; }
 
     public DateTime AvailableFrom { get; init; }
+    public int? MaxAttempts { get; init; }
     public DateTime? DueAt { get; init; }
+    public DateTime? CloseAt { get; init; }
+    public decimal? MaxScore { get; init; }
 
     public AssignmentStatus Status { get; init; } = AssignmentStatus.Draft;
 

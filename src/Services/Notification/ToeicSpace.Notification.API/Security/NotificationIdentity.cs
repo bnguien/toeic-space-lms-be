@@ -6,7 +6,7 @@ namespace ToeicSpace.Notification.API.Security;
 
 public sealed class NotificationIdentity : IUserIdProvider
 {
-    public const string Policy = "NotificationUser";
+    public const string Policy = "notification.inbox.use.own";
 
     public static Guid? UserId(ClaimsPrincipal? principal) =>
         Guid.TryParse(principal?.FindFirst(AccessTokenDefaults.SubjectClaim)?.Value, out var id) &&

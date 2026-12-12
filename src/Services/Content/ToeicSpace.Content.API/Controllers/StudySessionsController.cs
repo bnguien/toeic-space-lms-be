@@ -1,3 +1,4 @@
+using ToeicSpace.Content.API.Security;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -17,7 +18,7 @@ namespace ToeicSpace.Content.API.Controllers;
 /// <summary>Server-side study sessions of the signed-in learner.</summary>
 [ApiController]
 [Route("api/v1/vocabulary/me")]
-[Authorize]
+[Authorize(Policy = AuthorizationPolicies.LearningUse)]
 public sealed class StudySessionsController(ISender sender) : ControllerBase
 {
     private Guid LearnerId => Guid.TryParse(User.FindFirst(AccessTokenDefaults.SubjectClaim)?.Value, out var id)

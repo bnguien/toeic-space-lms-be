@@ -1,3 +1,4 @@
+using ToeicSpace.Classroom.API.Security;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -9,7 +10,7 @@ namespace ToeicSpace.Classroom.API.Controllers;
 
 [ApiController]
 [Route("api/v1/class-sessions/{sessionId:guid}/meet")]
-[Authorize(Roles = "Admin,Teacher,User")]
+[Authorize(Policy = AuthorizationPolicies.SessionRead)]
 public sealed class SessionMeetsController(ISender sender) : ControllerBase
 {
     private Guid ActorId => Guid.TryParse(User.FindFirst(AccessTokenDefaults.SubjectClaim)?.Value, out var id)
@@ -24,7 +25,7 @@ public sealed class SessionMeetsController(ISender sender) : ControllerBase
     public Task<MeetLink> Link(Guid sessionId, CancellationToken ct) =>
         sender.Send(new GetMeetLink(sessionId, ActorId, Role), ct);
 
-    [HttpPost("retry"), Authorize(Policy = "Admin")]
+    [HttpPost("retry"), Authorize(Policy = AuthorizationPolicies.SessionIntegrationRetry)]
     public async Task<IActionResult> Retry(Guid sessionId, CancellationToken ct)
     {
         await sender.Send(new RetryMeetProvisioning(sessionId), ct);

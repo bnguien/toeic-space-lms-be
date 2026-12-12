@@ -1,3 +1,4 @@
+using ToeicSpace.Content.API.Security;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -12,7 +13,7 @@ namespace ToeicSpace.Content.API.Controllers;
 /// <summary>The signed-in learner's dictation state (stars, study seconds, settings, voice, sound).</summary>
 [ApiController]
 [Route("api/v1/dictation/me")]
-[Authorize]
+[Authorize(Policy = AuthorizationPolicies.LearningUse)]
 public sealed class LearnerDictationController(ISender sender) : ControllerBase
 {
     private Guid LearnerId => Guid.TryParse(User.FindFirst(AccessTokenDefaults.SubjectClaim)?.Value, out var id)

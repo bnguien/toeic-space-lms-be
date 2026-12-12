@@ -11,6 +11,7 @@ namespace ToeicSpace.Classroom.Application.Features.Classes.Commands.UpdateClass
 
 public sealed class UpdateClassHandler(
     IClassRepository db,
+    IEnrollmentRepository enrollments,
     IUnitOfWork unitOfWork,
     TimeProvider clock,
     ILogger<UpdateClassHandler> logger) : IRequestHandler<UpdateClassCommand, ClassDetailDto>
@@ -39,6 +40,15 @@ public sealed class UpdateClassHandler(
             throw new ClassRuleException("immutable_start_date", "Start date cannot change after activation.");
         if (entity.Status == ClassStatus.Active && (startDate is null || endDate is null))
             throw new ClassRuleException("required_dates", "Active classes require both dates.");
+
+        if (request.MaxStudents is int capacity && capacity != entity.MaxStudents)
+        {
+            if (capacity <= 0) throw new ClassRuleException("invalid_capacity", "Class capacity must be positive.");
+            var roster = await enrollments.ListAsync(entity.Id, EnrollmentStatus.Active, null, 1, 1, ct);
+            if (capacity < roster.TotalCount)
+                throw new ClassRuleException("class_full", "Capacity is below the current enrollment count.", 409);
+            entity.MaxStudents = capacity;
+        }
 
         entity.Name = name.Trim();
         entity.Description = description?.Trim();

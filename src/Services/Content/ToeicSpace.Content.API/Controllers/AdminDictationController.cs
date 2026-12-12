@@ -1,3 +1,4 @@
+using ToeicSpace.Content.API.Security;
 using System.IO.Compression;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
@@ -11,7 +12,7 @@ namespace ToeicSpace.Content.API.Controllers;
 /// <summary>Admin import of the pack files from <c>data/dictation</c> (.json or .json.gz).</summary>
 [ApiController]
 [Route("api/v1/dictation/admin")]
-[Authorize(Policy = "Admin")]
+[Authorize(Policy = AuthorizationPolicies.ContentManage)]
 public sealed class AdminDictationController(ISender sender) : ControllerBase
 {
     private const long MaxRequestBytes =

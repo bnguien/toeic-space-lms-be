@@ -11,4 +11,12 @@ public sealed record GradebookCellDto(
     int? Total,
     Guid? AttemptId,
     DateTime? SubmittedAt,
-    int AttemptCount);
+    int AttemptCount,
+    decimal? ManualScore = null,
+    decimal? MaxScore = null,
+    Guid? EffectiveSubmissionId = null,
+    Guid? LatestSubmissionId = null,
+    int? SubmissionCount = null,
+    string? GradingStatus = null,
+    bool? IsLate = null,
+    bool? LatestIsGraded = null);

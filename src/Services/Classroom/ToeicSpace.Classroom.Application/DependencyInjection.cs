@@ -9,6 +9,9 @@ public static class DependencyInjection
     public static IServiceCollection AddApplicationServices(this IServiceCollection services)
     {
         var assembly = Assembly.GetExecutingAssembly();
+        services.AddScoped<StudentAssignmentAccess>();
+        services.AddScoped<AssignmentWorkService>();
+        services.AddScoped<AssignmentGradingService>();
         services.AddMediatR(config => config.RegisterServicesFromAssembly(assembly));
         services.AddValidatorsFromAssembly(assembly);
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));

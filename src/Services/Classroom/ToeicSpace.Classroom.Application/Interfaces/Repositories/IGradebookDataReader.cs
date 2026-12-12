@@ -13,5 +13,7 @@ public interface IGradebookDataReader
     Task<GradebookStudent?> GetStudentAsync(Guid classId, Guid studentId, CancellationToken ct);
     Task<IReadOnlyDictionary<Guid, AttendanceCounts>> GetAttendanceAsync(Guid classId, CancellationToken ct);
     Task<IReadOnlyList<AttendanceEntry>> GetAttendanceHistoryAsync(Guid classId, Guid studentId, CancellationToken ct);
+    Task<IReadOnlyList<FileGradebookEntry>> GetFileResultsAsync(Guid classId, Guid[] assignmentIds, Guid[] studentIds,
+        CancellationToken ct);
     Task<IReadOnlySet<Guid>> GetPublishedAssignmentIdsAsync(Guid classId, CancellationToken ct);
 }

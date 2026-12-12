@@ -35,8 +35,8 @@ public sealed class UserManagementTestContext : IAsyncDisposable
 
     public ManagedUserReader Reader { get; }
 
-    public static async Task<UserManagementTestContext> CreateAsync()
-        => new(await IdentityTestContext.CreateAsync());
+    public static async Task<UserManagementTestContext> CreateAsync(string connectionString = "DataSource=:memory:")
+        => new(await IdentityTestContext.CreateAsync(connectionString));
 
     public async Task<User> AddUserAsync(
         string email,
@@ -70,10 +70,13 @@ public sealed class UserManagementTestContext : IAsyncDisposable
         return user;
     }
 
-    public Task<AuthSession> SignInAsync(string email, string? password = null)
-        => Identity.LoginHandler().Handle(
+    public async Task<AuthSession> SignInAsync(string email, string? password = null)
+        => ((SignedIn)await Identity.LoginHandler(Activation).Handle(
             new LoginCommand(email, password ?? IdentityTestContext.Password),
-            CancellationToken.None);
+            CancellationToken.None)).Session;
+
+    public async Task<string> FirstLoginAsync(string email, string password)
+        => ((FirstLoginRequired)await Identity.LoginHandler(Activation).Handle(new LoginCommand(email, password), CancellationToken.None)).Token;
 
     public Task<AuthSession> RefreshAsync(string refreshToken)
         => Identity.RefreshHandler().Handle(
@@ -86,8 +89,24 @@ public sealed class UserManagementTestContext : IAsyncDisposable
         return (await Identity.Users.GetByIdAsync(userId, CancellationToken.None))!;
     }
 
+    internal sealed class TestMailbox : ToeicSpace.Identity.Infrastructure.Services.Email.IEmailSender
+    {
+        public bool FailDelivery { get; set; }
+        public string TemporaryPassword { get; private set; } = "";
+        public Task SendAsync(string email, string subject, string html, CancellationToken ct)
+        {
+            TemporaryPassword = System.Text.RegularExpressions.Regex.Match(html, "<code>([A-Za-z0-9_-]+)</code>").Groups[1].Value;
+            if (FailDelivery) throw new System.Net.Mail.SmtpException();
+            return Task.CompletedTask;
+        }
+    }
+
+    internal TestMailbox Mailbox { get; } = new();
+    internal AccountActivation Activation => new(Identity.Db, Identity.Users, Identity.TokenGenerator,
+        Identity.PasswordHasher, Mailbox, new Microsoft.Extensions.Configuration.ConfigurationManager(), Identity.Time, NullLogger<AccountActivation>.Instance, new ToeicSpace.Identity.Infrastructure.Services.Email.EmailTemplateRenderer());
+
     public CreateUserHandler CreateHandler()
-        => new(Identity.Users, Identity.PasswordHasher, new TemporaryPasswordGenerator(), Reader,
+        => new(Identity.Users, Activation, Reader,
             Identity.Time, NullLogger<CreateUserHandler>.Instance);
 
     public UpdateUserHandler UpdateHandler()

@@ -5,6 +5,8 @@ namespace ToeicSpace.Assessment.Domain.Entities;
 
 public class ToeicAttempt : BaseAuditableEntity
 {
+    public Guid? AssignmentId { get; init; }
+
     public Guid UserId { get; set; }
 
     public Guid? TestId { get; set; }

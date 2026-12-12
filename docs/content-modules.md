@@ -28,4 +28,4 @@ Future student-facing APIs may let users view **published** lessons marked free 
 Course enrollment or purchase; non-preview lessons require valid Course access.
 The **backend** must check this on every
 content request; hiding a Lesson in the frontend is not authorization. No student-facing lesson
-API, access grant or payment logic is implemented here.
+API or access grant is implemented here.

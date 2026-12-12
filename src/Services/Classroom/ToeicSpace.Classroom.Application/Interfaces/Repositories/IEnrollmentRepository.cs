@@ -4,7 +4,7 @@ using ToeicSpace.Classroom.Domain.Enums;
 
 namespace ToeicSpace.Classroom.Application.Interfaces.Repositories;
 
-public sealed record EnrollmentWithStudent(ClassEnrollment Enrollment, string? StudentName, string? StudentEmail);
+public sealed record EnrollmentWithStudent(ClassEnrollment Enrollment, string? StudentName, string? StudentEmail, string? AccountStatus = null);
 
 public interface IEnrollmentRepository
 {

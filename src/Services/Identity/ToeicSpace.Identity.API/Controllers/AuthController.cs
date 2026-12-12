@@ -1,3 +1,4 @@
+using ToeicSpace.Identity.Application.Features.Users.Commands.ActivateAccount;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -16,9 +17,6 @@ using ToeicSpace.Identity.Application.Features.Passwords.Commands.ConfirmPasswor
 using ToeicSpace.Identity.Application.Features.Passwords.Commands.RequestChangePasswordOtp;
 using ToeicSpace.Identity.Application.Features.Passwords.Commands.RequestPasswordReset;
 using ToeicSpace.Identity.Application.Features.Passwords.Commands.VerifyPasswordReset;
-using ToeicSpace.Identity.Application.Features.Registration.Commands.Register;
-using ToeicSpace.Identity.Application.Features.Registration.Commands.ResendVerification;
-using ToeicSpace.Identity.Application.Features.Registration.Commands.VerifyEmail;
 using ToeicSpace.Identity.Application.Interfaces.Security;
 using ToeicSpace.Identity.Application.Models;
 using ToeicSpace.Identity.Application.Options;
@@ -56,46 +54,12 @@ public sealed class AuthController : ControllerBase
         _passwordResetOptions = passwordResetOptions;
     }
 
-    [HttpPost("register")]
     [AllowAnonymous]
-    [SwaggerOperation(
-        Summary = "Register a new user",
-        Description = "Registers a new user and creates an email verification challenge.")]
-    public async Task<IActionResult> Register(
-        [FromBody] RegisterCommand command,
-        CancellationToken cancellationToken)
+    [HttpPost("activate-account")]
+    public async Task<IActionResult> ActivateAccount(ActivateAccountCommand command, CancellationToken ct)
     {
-        var result = await _mediator.Send(command, cancellationToken);
-
-        return Ok(result);
-    }
-
-    [HttpPost("verify-email")]
-    [AllowAnonymous]
-    [SwaggerOperation(
-        Summary = "Verify a user's email",
-        Description = "Verifies a user's email using an active OTP challenge.")]
-    public async Task<IActionResult> VerifyEmail(
-        [FromBody] VerifyEmailCommand command,
-        CancellationToken cancellationToken)
-    {
-        var result = await _mediator.Send(command, cancellationToken);
-
-        return Ok(result);
-    }
-
-    [HttpPost("resend-verification")]
-    [AllowAnonymous]
-    [SwaggerOperation(
-        Summary = "Resend an email verification OTP",
-        Description = "Creates a new verification challenge and requests another OTP email.")]
-    public async Task<IActionResult> ResendVerification(
-        [FromBody] ResendVerificationCommand command,
-        CancellationToken cancellationToken)
-    {
-        var result = await _mediator.Send(command, cancellationToken);
-
-        return Ok(result);
+        await _mediator.Send(command, ct);
+        return NoContent();
     }
 
     [HttpPost("login")]
@@ -114,9 +78,14 @@ public sealed class AuthController : ControllerBase
         [FromBody] LoginCommand command,
         CancellationToken cancellationToken)
     {
-        var session = await _mediator.Send(command, cancellationToken);
-
-        return Ok(StartSession(session));
+        var result = await _mediator.Send(command, cancellationToken);
+        Response.Headers.CacheControl = "no-store";
+        return result switch
+        {
+            FirstLoginRequired first => Ok(new { requiresPasswordChange = true, activationToken = first.Token }),
+            SignedIn login => Ok(StartSession(login.Session)),
+            _ => throw new InvalidOperationException("Unexpected login result.")
+        };
     }
 
     [HttpPost("refresh")]
@@ -181,7 +150,7 @@ public sealed class AuthController : ControllerBase
     }
 
     [HttpGet("me")]
-    [Authorize]
+    [Authorize(Policy = AuthorizationPolicies.AccountSelf)]
     [EnableRateLimiting(RateLimitPolicies.Session)]
     [SwaggerOperation(
         Summary = "Get the signed-in user",
@@ -251,7 +220,7 @@ public sealed class AuthController : ControllerBase
     }
 
     [HttpPost("~/api/v1/auth/change-password/otp")]
-    [Authorize]
+    [Authorize(Policy = AuthorizationPolicies.AccountSelf)]
     public async Task<IActionResult> RequestChangeOtp(
         [FromBody] RequestChangePasswordOtpRequest request, CancellationToken cancellationToken)
     {
@@ -266,7 +235,7 @@ public sealed class AuthController : ControllerBase
     }
 
     [HttpPut("~/api/v1/auth/change-password")]
-    [Authorize]
+    [Authorize(Policy = AuthorizationPolicies.AccountSelf)]
     public async Task<IActionResult> Change(
         [FromBody] ChangePasswordRequest request, CancellationToken cancellationToken)
     {

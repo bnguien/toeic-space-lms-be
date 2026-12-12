@@ -1,3 +1,4 @@
+using ToeicSpace.Identity.API.Security;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -10,7 +11,7 @@ namespace ToeicSpace.Identity.API.Controllers;
 public sealed class TeachersController(ISender sender) : ControllerBase
 {
     [HttpGet("api/v1/users/teachers")]
-    [Authorize(Roles = "Admin")]
+    [Authorize(Policy = AuthorizationPolicies.UsersManage)]
     public async Task<ActionResult<GetTeachersResult>> Search([FromQuery] string? search, [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
     {
         return Ok(await sender.Send(new GetTeachersQuery(search, page, pageSize), ct));

@@ -1,4 +1,4 @@
-using System.ComponentModel.DataAnnotations;
+using ToeicSpace.Identity.API.Contracts;
 using System.Text.RegularExpressions;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
@@ -12,24 +12,13 @@ using ToeicSpace.Identity.Application.Features.Profiles.Queries.GetProfile;
 
 namespace ToeicSpace.Identity.API.Controllers;
 
-/// <summary>One earlier turn the chat panel shows, so a follow-up question ("còn Part 2 thì sao?") is understood.</summary>
-public sealed record AssistantTurn(
-    [Required, RegularExpression("^(user|assistant)$")] string Role,
-    [Required, StringLength(1500)] string Text);
-
-public sealed record AskAssistantRequest(
-    [Required, StringLength(2000, MinimumLength = 1)] string Text,
-    [MaxLength(6)] IReadOnlyList<AssistantTurn>? Context = null);
-
-public sealed record DecideApprovalRequest(bool Approved);
-
 /// <summary>
 /// "Ask AI" of the admin area: forwards the administrator's question to SeasonedAgents and lets the panel follow the
 /// task. The browser never sees the integration key; SeasonedAgents never sees a TOEIC token.
 /// </summary>
 [ApiController]
 [Route("api/v1/admin/assistant")]
-[Authorize(Roles = "Admin")]
+[Authorize(Policy = AuthorizationPolicies.AssistantUse)]
 [EnableRateLimiting(RateLimitPolicies.Assistant)]
 [RequestSizeLimit(32_768)]
 [Produces("application/json")]

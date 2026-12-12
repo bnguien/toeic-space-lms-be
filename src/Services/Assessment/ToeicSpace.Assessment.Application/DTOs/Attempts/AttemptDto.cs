@@ -24,4 +24,7 @@ public sealed record AttemptDto(
     DateTime ServerNow,
     IReadOnlyList<AttemptQuestionDto> Questions,
     IReadOnlyList<AttemptPassageDto> Passages,
-    RevealDto Reveal);
+    RevealDto Reveal)
+{
+    public Guid? AssignmentId { get; init; }
+}

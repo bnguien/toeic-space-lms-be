@@ -1,6 +1,8 @@
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -8,9 +10,14 @@ using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using ToeicSpace.BuildingBlocks.Security.Extensions;
 using ToeicSpace.BuildingBlocks.Security.Jwt;
+using ToeicSpace.Identity.Application.Features.Authentication.Commands.Logout;
+using ToeicSpace.Identity.Application.Features.Users.Commands.ChangeUserRole;
+using ToeicSpace.Identity.Application.Features.Users.Commands.ChangeUserStatus;
 using ToeicSpace.Identity.Application.UnitTests.Support;
+using ToeicSpace.Identity.Application.UnitTests.Users;
 using ToeicSpace.Identity.Domain.Entities;
 using ToeicSpace.Identity.Domain.Enums;
+using ToeicSpace.Identity.Domain.Exceptions;
 using ToeicSpace.Identity.Infrastructure.Services.Security;
 
 namespace ToeicSpace.Identity.Application.UnitTests.Security;
@@ -138,6 +145,81 @@ public sealed class AccessTokenValidationTests
             .Should().Throw<InvalidOperationException>();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Administrative_changes_revoke_refresh_but_existing_bearer_keeps_its_claims(bool suspend)
+    {
+        await using var context = await UserManagementTestContext.CreateAsync();
+        context.Identity.Time.Now = DateTimeOffset.UtcNow;
+        var administrator = await context.AddUserAsync("admin@example.org", UserRole.Admin);
+        var teacher = await context.AddUserAsync("teacher@example.org", UserRole.Teacher);
+        var session = await context.SignInAsync(teacher.Email);
+
+        if (suspend)
+        {
+            await context.StatusHandler().Handle(
+                new ChangeUserStatusCommand(administrator.Id, teacher.Id, "Suspended"), CancellationToken.None);
+            await FluentActions.Awaiting(() => context.SignInAsync(teacher.Email)).Should().ThrowAsync<AppException>();
+        }
+        else
+        {
+            await context.RoleHandler().Handle(
+                new ChangeUserRoleCommand(administrator.Id, teacher.Id, "User"), CancellationToken.None);
+        }
+
+        var oldBearer = await AuthenticateBearerAsync(context.Identity, session.AccessToken);
+        oldBearer.Succeeded.Should().BeTrue();
+        oldBearer.Principal!.IsInRole("Teacher").Should().BeTrue();
+        var revoked = await FluentActions.Awaiting(() => context.RefreshAsync(session.RefreshToken))
+            .Should().ThrowAsync<AppException>();
+        revoked.Which.Code.Should().Be(ErrorCodes.TokenRevoked);
+
+        if (suspend)
+        {
+            await context.StatusHandler().Handle(
+                new ChangeUserStatusCommand(administrator.Id, teacher.Id, "Active"), CancellationToken.None);
+            var stillRevoked = await FluentActions.Awaiting(() => context.RefreshAsync(session.RefreshToken))
+                .Should().ThrowAsync<AppException>();
+            stillRevoked.Which.Code.Should().Be(ErrorCodes.TokenRevoked);
+        }
+
+        var newSession = await context.SignInAsync(teacher.Email);
+        var newBearer = await AuthenticateBearerAsync(context.Identity, newSession.AccessToken);
+        newBearer.Succeeded.Should().BeTrue();
+        newBearer.Principal!.IsInRole(suspend ? "Teacher" : "User").Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Logout_revokes_only_the_presented_refresh_token()
+    {
+        await using var context = await UserManagementTestContext.CreateAsync();
+        context.Identity.Time.Now = DateTimeOffset.UtcNow;
+        var student = await context.AddUserAsync("student@example.org");
+        var first = await context.SignInAsync(student.Email);
+        var other = await context.SignInAsync(student.Email);
+
+        await context.Identity.LogoutHandler().Handle(new LogoutCommand(first.RefreshToken), CancellationToken.None);
+
+        var revoked = await FluentActions.Awaiting(() => context.RefreshAsync(first.RefreshToken))
+            .Should().ThrowAsync<AppException>();
+        revoked.Which.Code.Should().Be(ErrorCodes.TokenRevoked);
+        (await context.RefreshAsync(other.RefreshToken)).RefreshToken.Should().NotBe(other.RefreshToken);
+        (await AuthenticateBearerAsync(context.Identity, first.AccessToken)).Succeeded.Should().BeTrue();
+    }
+
+    private static async Task<AuthenticateResult> AuthenticateBearerAsync(IdentityTestContext context, string token)
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddToeicSpaceJwtAuthentication(CreateConfiguration(context));
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var request = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
+        request.Request.Headers.Authorization = $"Bearer {token}";
+        return await request.AuthenticateAsync(JwtBearerDefaults.AuthenticationScheme);
+    }
+
     private static string CreateToken(
         IdentityTestContext context,
         SigningCredentials credentials,
@@ -161,17 +243,8 @@ public sealed class AccessTokenValidationTests
         string token,
         string? audience = null)
     {
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["Jwt:Issuer"] = context.Issuer,
-                ["Jwt:Audience"] = audience ?? context.Audience,
-                ["Jwt:PublicKey"] = context.PublicKey
-            })
-            .Build();
-
         var services = new ServiceCollection();
-        services.AddToeicSpaceJwtAuthentication(configuration);
+        services.AddToeicSpaceJwtAuthentication(CreateConfiguration(context, audience));
         await using var provider = services.BuildServiceProvider();
 
         var parameters = provider
@@ -181,4 +254,13 @@ public sealed class AccessTokenValidationTests
 
         return await new JsonWebTokenHandler().ValidateTokenAsync(token, parameters);
     }
+    private static IConfiguration CreateConfiguration(IdentityTestContext context, string? audience = null)
+        => new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Jwt:Issuer"] = context.Issuer,
+                ["Jwt:Audience"] = audience ?? context.Audience,
+                ["Jwt:PublicKey"] = context.PublicKey
+            })
+            .Build();
 }

@@ -1,3 +1,4 @@
+using ToeicSpace.Content.API.Security;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -18,7 +19,7 @@ namespace ToeicSpace.Content.API.Controllers;
 /// <summary>"Thêm từ vựng": word lookup with enrichment, list/JSON import and AI fill (signed-in, rate limited).</summary>
 [ApiController]
 [Route("api/v1/vocabulary")]
-[Authorize]
+[Authorize(Policy = AuthorizationPolicies.LearningUse)]
 public sealed class VocabularyEnrichmentController(ISender sender) : ControllerBase
 {
     private Guid LearnerId => Guid.TryParse(User.FindFirst(AccessTokenDefaults.SubjectClaim)?.Value, out var id)

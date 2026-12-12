@@ -1,3 +1,4 @@
+using ToeicSpace.Assessment.API.Security;
 using Microsoft.AspNetCore.Authorization;
 using ToeicSpace.Assessment.API.Contracts;
 using ToeicSpace.Assessment.Application.DTOs.Attempts;
@@ -24,7 +25,7 @@ namespace ToeicSpace.Assessment.API.Controllers;
 /// Answers are never part of the attempt document until they are checked (practice) or submitted.
 /// </summary>
 [ApiController]
-[Authorize(Roles = "User")]
+[Authorize(Policy = AuthorizationPolicies.AttemptsOwn)]
 [Produces("application/json")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class AttemptsController : ControllerBase

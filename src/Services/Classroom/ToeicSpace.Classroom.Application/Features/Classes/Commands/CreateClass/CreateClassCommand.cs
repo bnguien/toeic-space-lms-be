@@ -8,7 +8,8 @@ public sealed record CreateClassCommand(
     string Name,
     string? Description,
     DateOnly? StartDate,
-    DateOnly? EndDate)
+    DateOnly? EndDate,
+    int MaxStudents = 30)
     : IRequest<ClassDetailDto>
 {
     [JsonIgnore] public Guid AdminId { get; set; }

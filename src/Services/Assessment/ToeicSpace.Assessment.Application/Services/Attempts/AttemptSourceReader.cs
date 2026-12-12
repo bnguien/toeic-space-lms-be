@@ -48,11 +48,12 @@ public sealed class AttemptSourceReader
             await PassagesAsync(questions, cancellationToken), order);
     }
 
-    public async Task<AttemptSourceContent> ReadPracticeSetAsync(Guid practiceSetId, CancellationToken cancellationToken)
+    public async Task<AttemptSourceContent> ReadPracticeSetAsync(Guid practiceSetId, bool assigned, CancellationToken cancellationToken)
     {
         var set = await _context.ToeicPracticeSets
             .AsNoTracking()
-            .SingleOrDefaultAsync(item => item.Id == practiceSetId && item.Status == ContentStatus.Active, cancellationToken)
+            .SingleOrDefaultAsync(item => item.Id == practiceSetId && item.Status == ContentStatus.Active
+                && (assigned || item.Kind != PracticeSetKind.Assignment), cancellationToken)
             ?? throw AppException.NotFound("Published practice set is unavailable.");
 
         var order = await _context.ToeicPracticeSetItems

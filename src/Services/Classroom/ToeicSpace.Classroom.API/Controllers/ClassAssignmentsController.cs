@@ -1,3 +1,16 @@
+using ToeicSpace.Classroom.Application.Services;
+using ToeicSpace.Classroom.Application.Features.Assignments.Commands.SaveAssignmentFeedback;
+using ToeicSpace.Classroom.Application.Features.Assignments.Commands.SaveAssignmentSubmissionGrade;
+using ToeicSpace.Classroom.Application.Features.Assignments.Queries.GetAssignmentFeedback;
+using ToeicSpace.Classroom.Application.Features.Assignments.Queries.GetAssignmentSubmissionRoster;
+using ToeicSpace.Classroom.Application.Features.Assignments.Queries.GetAssignmentStudentSubmissions;
+using ToeicSpace.Classroom.Application.Common.Pagination;
+using ToeicSpace.Classroom.API.Contracts.Assignments;
+using ToeicSpace.Classroom.Application.Features.Assignments.Commands.UploadAssignmentFile;
+using ToeicSpace.Classroom.Application.Features.Assignments.Commands.RemoveAssignmentFile;
+using ToeicSpace.Classroom.Application.Features.Assignments.Queries.GetAssignmentFiles;
+using ToeicSpace.Classroom.Application.Features.Assignments.Queries.DownloadAssignmentFile;
+using ToeicSpace.Classroom.API.Security;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -17,7 +30,7 @@ namespace ToeicSpace.Classroom.API.Controllers;
 /// <summary>Assignments of one class, managed by an Admin or the class's current teacher.</summary>
 [ApiController]
 [Route("api/v1/classes/{classId:guid}/assignments")]
-[Authorize(Policy = "AdminOrTeacher")]
+[Authorize(Policy = AuthorizationPolicies.AssignmentManage)]
 public sealed class ClassAssignmentsController(ISender sender) : ControllerBase
 {
     private Guid UserId => Guid.TryParse(User.FindFirst(AccessTokenDefaults.SubjectClaim)?.Value, out var id)
@@ -79,4 +92,56 @@ public sealed class ClassAssignmentsController(ISender sender) : ControllerBase
         await sender.Send(new DeleteAssignmentCommand(classId, assignmentId, UserId, IsAdmin), ct);
         return NoContent();
     }
+
+    [HttpGet("{assignmentId:guid}/attachments")]
+    public Task<IReadOnlyList<AssignmentFileDto>> Attachments(Guid classId, Guid assignmentId, CancellationToken ct) =>
+        sender.Send(new GetAssignmentFilesQuery(classId, assignmentId, UserId, true, IsAdmin), ct);
+
+    [HttpPost("{assignmentId:guid}/attachments")]
+    [RequestSizeLimit(AssignmentWorkService.MaxUploadRequestBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = AssignmentWorkService.MaxUploadRequestBytes)]
+    public async Task<AssignmentFileDto> Upload(Guid classId, Guid assignmentId, IFormFile file, CancellationToken ct)
+    {
+        await using var content = file.OpenReadStream();
+        return await sender.Send(new UploadAssignmentFileCommand(classId, assignmentId, UserId, true, IsAdmin,
+            file.FileName, file.ContentType, file.Length, content), ct);
+    }
+
+    [HttpDelete("{assignmentId:guid}/attachments/{fileId:guid}")]
+    public async Task<IActionResult> Remove(Guid classId, Guid assignmentId, Guid fileId, CancellationToken ct)
+    {
+        await sender.Send(new RemoveAssignmentFileCommand(classId, assignmentId, fileId, UserId, true, IsAdmin), ct);
+        return NoContent();
+    }
+
+    [HttpGet("{assignmentId:guid}/files/{fileId:guid}/download")]
+    public async Task<AssignmentFileDownloadResponse> Download(Guid classId, Guid assignmentId, Guid fileId, CancellationToken ct)
+    {
+        Response.Headers.CacheControl = "no-store";
+        return new(await sender.Send(new DownloadAssignmentFileQuery(classId, assignmentId, fileId, UserId, true, IsAdmin), ct));
+    }
+
+    [HttpGet("{assignmentId:guid}/submissions")]
+    public Task<PagedResult<AssignmentSubmissionRosterRow>> SubmissionRoster(Guid classId, Guid assignmentId,
+        [FromQuery] int page = 1, [FromQuery] int pageSize = 25, CancellationToken ct = default) =>
+        sender.Send(new GetAssignmentSubmissionRosterQuery(classId, assignmentId, UserId, IsAdmin, page, pageSize), ct);
+
+    [HttpGet("{assignmentId:guid}/submissions/{studentId:guid}")]
+    public Task<IReadOnlyList<AssignmentSubmissionDto>> StudentSubmissions(Guid classId, Guid assignmentId, Guid studentId,
+        CancellationToken ct) => sender.Send(new GetAssignmentStudentSubmissionsQuery(classId, assignmentId, studentId, UserId, IsAdmin), ct);
+    [HttpPut("{assignmentId:guid}/submissions/{studentId:guid}/versions/{submissionId:guid}/grade")]
+    public Task<SavedAssignmentGradeDto> GradeSubmission(Guid classId, Guid assignmentId, Guid studentId, Guid submissionId,
+        SaveAssignmentSubmissionGradeRequest request, CancellationToken ct) =>
+        sender.Send(new SaveAssignmentSubmissionGradeCommand(classId, assignmentId, studentId, submissionId, UserId, IsAdmin,
+            request.Score ?? throw new ClassRuleException("invalid_assignment_score", "Score is required."),
+            request.Feedback, request.SelectEffective, request.HasFeedback), ct);
+
+    [HttpPut("{assignmentId:guid}/students/{studentId:guid}/feedback")]
+    public Task<AssignmentFeedbackDto?> SaveFeedback(Guid classId, Guid assignmentId, Guid studentId,
+        SaveAssignmentFeedbackRequest request, CancellationToken ct) =>
+        sender.Send(new SaveAssignmentFeedbackCommand(classId, assignmentId, studentId, UserId, IsAdmin, request.Text), ct);
+
+    [HttpGet("{assignmentId:guid}/students/{studentId:guid}/feedback")]
+    public Task<AssignmentFeedbackDto?> Feedback(Guid classId, Guid assignmentId, Guid studentId, CancellationToken ct) =>
+        sender.Send(new GetAssignmentFeedbackQuery(classId, assignmentId, studentId, UserId, true, IsAdmin), ct);
 }

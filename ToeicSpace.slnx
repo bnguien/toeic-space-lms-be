@@ -40,12 +40,6 @@
     <Project Path="src/Services/Notification/ToeicSpace.Notification.Domain/ToeicSpace.Notification.Domain.csproj" />
     <Project Path="src/Services/Notification/ToeicSpace.Notification.Infrastructure/ToeicSpace.Notification.Infrastructure.csproj" />
   </Folder>
-  <Folder Name="/src/Services/Payment/">
-    <Project Path="src/Services/Payment/ToeicSpace.Payment.API/ToeicSpace.Payment.API.csproj" />
-    <Project Path="src/Services/Payment/ToeicSpace.Payment.Application/ToeicSpace.Payment.Application.csproj" />
-    <Project Path="src/Services/Payment/ToeicSpace.Payment.Domain/ToeicSpace.Payment.Domain.csproj" />
-    <Project Path="src/Services/Payment/ToeicSpace.Payment.Infrastructure/ToeicSpace.Payment.Infrastructure.csproj" />
-  </Folder>
   <Folder Name="/src/WebApps/">
     <Project Path="src/WebApps/ToeicSpace.Web/ToeicSpace.Web.csproj" />
   </Folder>
@@ -59,9 +53,6 @@
   </Folder>
   <Folder Name="/tests/Services/Notification/">
     <Project Path="tests/Services/Notification/ToeicSpace.Notification.Tests/ToeicSpace.Notification.Tests.csproj" />
-  </Folder>
-  <Folder Name="/tests/Services/Payment/">
-    <Project Path="tests/Services/Payment/ToeicSpace.Payment.Tests/ToeicSpace.Payment.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/UnitTests/">
     <Project Path="tests/UnitTests/ToeicSpace.Assessment.Application.UnitTests/ToeicSpace.Assessment.Application.UnitTests.csproj" />

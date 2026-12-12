@@ -1,3 +1,4 @@
+using ToeicSpace.Classroom.API.Security;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -9,7 +10,7 @@ using ToeicSpace.Classroom.Domain.Enums;
 namespace ToeicSpace.Classroom.API.Controllers;
 
 [ApiController]
-[Authorize(Roles = "Admin")]
+[Authorize(Policy = AuthorizationPolicies.GradebookMaintain)]
 public sealed class AdminGradebookController(ISender sender) : ControllerBase
 {
     private const string XlsxContentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";

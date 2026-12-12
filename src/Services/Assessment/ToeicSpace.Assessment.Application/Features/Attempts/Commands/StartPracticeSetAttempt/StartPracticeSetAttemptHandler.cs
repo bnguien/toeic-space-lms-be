@@ -38,13 +38,16 @@ public sealed class StartPracticeSetAttemptHandler : IRequestHandler<StartPracti
 
     public async Task<AttemptDto> Handle(StartPracticeSetAttemptCommand request, CancellationToken cancellationToken)
     {
-        var owner = _access.RequireLearner();
+        var owner = request.Assignment?.StudentId ?? _access.RequireLearner();
+        var assignmentId = request.Assignment?.AssignmentId;
         var setId = request.PracticeSetId;
+        var fenceKey = assignmentId ?? setId;
 
         // Cheap retry/expired path BEFORE any external media work.
         var existing = await _context.ToeicAttempts
             .AsNoTracking()
             .Where(attempt => attempt.UserId == owner
+                && attempt.AssignmentId == assignmentId
                 && attempt.PracticeSetId == setId
                 && attempt.Status == AttemptStatus.InProgress)
             .Select(attempt => (Guid?)attempt.Id)
@@ -52,9 +55,10 @@ public sealed class StartPracticeSetAttemptHandler : IRequestHandler<StartPracti
 
         if (existing is { } existingId && !request.Restart)
         {
-            var resumed = await _context.ExecuteAttemptUpdateAsync(owner, setId, async () =>
+            var resumed = await _context.ExecuteAttemptUpdateAsync(owner, fenceKey, async () =>
             {
-                var state = await _access.FenceAsync(owner, setId, cancellationToken);
+                var closeAt = await _access.EnsureAssignmentOpenAsync(assignmentId, cancellationToken);
+                var state = await _access.FenceAsync(owner, fenceKey, cancellationToken);
                 EnsureGeneration(state, request);
                 var current = await _access.Eligible()
                     .SingleOrDefaultAsync(attempt => attempt.Id == existingId && attempt.UserId == owner, cancellationToken);
@@ -71,10 +75,12 @@ public sealed class StartPracticeSetAttemptHandler : IRequestHandler<StartPracti
                 }
 
                 // A start retry is NOT a resume: activity is not refreshed.
+                _access.EnsureBeforeClose(closeAt);
                 return await _documents.ReadAsync(current, cancellationToken);
             }, cancellationToken);
 
-            return resumed ?? throw AttemptAccess.Unavailable();
+            if (resumed is not null || assignmentId is null)
+                return resumed ?? throw AttemptAccess.Unavailable();
         }
 
         // Prepare copies outside all DB locks. Revalidate the exact source inside the transaction.
@@ -84,12 +90,12 @@ public sealed class StartPracticeSetAttemptHandler : IRequestHandler<StartPracti
             .Select(state => (long?)state.Generation)
             .SingleOrDefaultAsync(cancellationToken) ?? 0;
 
-        if (generation != request.ExpectedGeneration)
+        if (assignmentId is null && generation != request.ExpectedGeneration)
         {
             throw StaleStart();
         }
 
-        var before = await _sources.ReadPracticeSetAsync(setId, cancellationToken);
+        var before = await _sources.ReadPracticeSetAsync(setId, assignmentId.HasValue, cancellationToken);
         await PracticeSetPublishingGuard.EnsureValidAsync(_context, before.Set!, before.Order, cancellationToken, lockContent: false);
         var selected = await SelectAsync(owner, before, request, cancellationToken);
 
@@ -100,11 +106,12 @@ public sealed class StartPracticeSetAttemptHandler : IRequestHandler<StartPracti
 
         var media = await _media.PreserveAsync(AttemptSourceReader.MediaReferences(before, selected), cancellationToken);
 
-        var result = await _context.ExecuteAttemptUpdateAsync(owner, setId, async () =>
+        var result = await _context.ExecuteAttemptUpdateAsync(owner, fenceKey, async () =>
         {
-            var state = await _access.FenceAsync(owner, setId, cancellationToken);
+            var closeAt = await _access.EnsureAssignmentOpenAsync(assignmentId, cancellationToken);
+            var state = await _access.FenceAsync(owner, fenceKey, cancellationToken);
             EnsureGeneration(state, request);
-            var active = await _access.InProgressFor(owner, setId).SingleOrDefaultAsync(cancellationToken);
+            var active = await _access.InProgressFor(owner, setId, assignmentId).SingleOrDefaultAsync(cancellationToken);
 
             if (active is not null)
             {
@@ -112,7 +119,7 @@ public sealed class StartPracticeSetAttemptHandler : IRequestHandler<StartPracti
                 {
                     await _access.DeleteAsync(active, state, cancellationToken);
 
-                    if (!request.Restart)
+                    if (!request.Restart && assignmentId is null)
                     {
                         return null;
                     }
@@ -123,10 +130,12 @@ public sealed class StartPracticeSetAttemptHandler : IRequestHandler<StartPracti
                 }
                 else
                 {
+                    _access.EnsureBeforeClose(closeAt);
                     return await _documents.ReadAsync(active, cancellationToken);
                 }
             }
 
+            await _access.EnsureAssignmentAttemptAvailableAsync(request.Assignment, setId, isTest: false, cancellationToken);
             await _context.LockAttemptSetAsync(setId, cancellationToken);
             var ids = await _context.ToeicPracticeSetItems
                 .Where(item => item.PracticeSetId == setId)
@@ -134,7 +143,7 @@ public sealed class StartPracticeSetAttemptHandler : IRequestHandler<StartPracti
                 .Select(item => item.QuestionId)
                 .ToListAsync(cancellationToken);
             await _context.LockPracticeContentAsync(ids, cancellationToken);
-            var current = await _sources.ReadPracticeSetAsync(setId, cancellationToken);
+            var current = await _sources.ReadPracticeSetAsync(setId, assignmentId.HasValue, cancellationToken);
 
             if (!AttemptSourceReader.SameContent(before, current))
             {
@@ -147,6 +156,7 @@ public sealed class StartPracticeSetAttemptHandler : IRequestHandler<StartPracti
             var now = _access.Now;
             var set = AttemptSnapshotFactory.Capture(current.Set!);
             var (questions, passages) = AttemptSnapshotFactory.Capture(current, selected, media);
+            _access.EnsureBeforeClose(closeAt);
             var attempt = AttemptSnapshotFactory.Add(_context, new NewAttempt(
                 owner,
                 null,
@@ -156,7 +166,7 @@ public sealed class StartPracticeSetAttemptHandler : IRequestHandler<StartPracti
                 new AttemptSnapshotDocument(set, passages, AttemptSnapshotFactory.Source(set)),
                 questions,
                 null,
-                now));
+                now, assignmentId));
 
             await _context.SaveChangesAsync(cancellationToken);
 
@@ -194,7 +204,7 @@ public sealed class StartPracticeSetAttemptHandler : IRequestHandler<StartPracti
 
     private static void EnsureGeneration(PracticeAttemptState state, StartPracticeSetAttemptCommand request)
     {
-        if (state.Generation != request.ExpectedGeneration)
+        if (request.Assignment is null && state.Generation != request.ExpectedGeneration)
         {
             throw StaleStart();
         }

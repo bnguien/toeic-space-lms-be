@@ -1,3 +1,4 @@
+using ToeicSpace.Content.API.Security;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -10,7 +11,7 @@ namespace ToeicSpace.Content.API.Controllers;
 /// <summary>Admin import of <c>data/news</c>: articles documents and cover images.</summary>
 [ApiController]
 [Route("api/v1/news/admin")]
-[Authorize(Policy = "Admin")]
+[Authorize(Policy = AuthorizationPolicies.ContentManage)]
 public sealed class AdminNewsController(ISender sender) : ControllerBase
 {
     /// <summary>

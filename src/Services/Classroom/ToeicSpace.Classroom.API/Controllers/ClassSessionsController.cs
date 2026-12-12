@@ -1,3 +1,4 @@
+using ToeicSpace.Classroom.API.Security;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -19,7 +20,7 @@ namespace ToeicSpace.Classroom.API.Controllers;
 
 [ApiController]
 [Route("api/v1/class-sessions")]
-[Authorize(Roles = "Admin,Teacher,User")]
+[Authorize(Policy = AuthorizationPolicies.SessionRead)]
 public sealed class ClassSessionsController(ISender sender) : ControllerBase
 {
     private Guid ActorId => Guid.TryParse(User.FindFirst(AccessTokenDefaults.SubjectClaim)?.Value, out var id)
@@ -37,24 +38,24 @@ public sealed class ClassSessionsController(ISender sender) : ControllerBase
     public Task<SessionView> Get(Guid id, CancellationToken ct) =>
         sender.Send(new GetSessionQuery(id, ActorId, Role), ct);
 
-    [HttpPost, Authorize(Roles = "Admin,Teacher")]
+    [HttpPost, Authorize(Policy = AuthorizationPolicies.SessionManage)]
     public async Task<ActionResult<SessionView>> Create(SessionInput input, CancellationToken ct)
     {
         var result = await sender.Send(new CreateSessionCommand(input, ActorId, IsAdmin), ct);
         return CreatedAtAction(nameof(Get), new { id = result.Id }, result);
     }
 
-    [HttpPost("conflicts/preview"), Authorize(Roles = "Admin,Teacher")]
+    [HttpPost("conflicts/preview"), Authorize(Policy = AuthorizationPolicies.SessionManage)]
     public Task<StudentConflictPreview> PreviewCreate(SessionInput input, [FromQuery] int? detailsPage,
         [FromQuery] int detailsPageSize = 20, CancellationToken ct = default) =>
         sender.Send(new PreviewSessionCreationQuery(input, ActorId, IsAdmin,
             Details(detailsPage, detailsPageSize)), ct);
 
-    [HttpPut("{id:guid}"), Authorize(Roles = "Admin,Teacher")]
+    [HttpPut("{id:guid}"), Authorize(Policy = AuthorizationPolicies.SessionManage)]
     public Task<SessionView> Update(Guid id, SessionEdit input, CancellationToken ct) =>
         sender.Send(new UpdateSessionCommand(id, input, ActorId, IsAdmin), ct);
 
-    [HttpPost("{id:guid}/conflicts/preview"), Authorize(Roles = "Admin,Teacher")]
+    [HttpPost("{id:guid}/conflicts/preview"), Authorize(Policy = AuthorizationPolicies.SessionManage)]
     public Task<StudentConflictPreview> PreviewUpdate(Guid id, SessionEdit input, [FromQuery] int? detailsPage,
         [FromQuery] int detailsPageSize = 20, CancellationToken ct = default) =>
         sender.Send(new PreviewSessionUpdateQuery(id, input, ActorId, IsAdmin,
@@ -67,15 +68,15 @@ public sealed class ClassSessionsController(ISender sender) : ControllerBase
         return new ConflictDetailsRequest(page.Value, pageSize);
     }
 
-    [HttpPost("{id:guid}/cancel"), Authorize(Roles = "Admin,Teacher")]
+    [HttpPost("{id:guid}/cancel"), Authorize(Policy = AuthorizationPolicies.SessionManage)]
     public Task<SessionView> Cancel(Guid id, CancelRequest body, CancellationToken ct) =>
         sender.Send(new CancelSessionCommand(id, body.Reason, ActorId, IsAdmin), ct);
 
-    [HttpPost("{id:guid}/complete"), Authorize(Roles = "Admin,Teacher")]
+    [HttpPost("{id:guid}/complete"), Authorize(Policy = AuthorizationPolicies.SessionManage)]
     public Task<SessionView> Complete(Guid id, CancellationToken ct) =>
         sender.Send(new CompleteSessionCommand(id, ActorId, IsAdmin), ct);
 
-    [HttpGet("{id:guid}/audit"), Authorize(Policy = "Admin")]
+    [HttpGet("{id:guid}/audit"), Authorize(Policy = AuthorizationPolicies.SessionAudit)]
     public Task<IReadOnlyList<SessionAuditView>> Audit(Guid id, CancellationToken ct) =>
         sender.Send(new GetSessionAuditQuery(id), ct);
 

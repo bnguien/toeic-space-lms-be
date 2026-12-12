@@ -81,8 +81,8 @@ public sealed class UserRepository : IUserRepository
     {
         var query = _dbContext.Users.AsNoTracking().Where(user =>
             user.Role == UserRole.User &&
-            user.Status == UserStatus.Active &&
-            user.EmailVerifiedAt != null &&
+            (user.Status == UserStatus.PendingActivation ||
+                user.Status == UserStatus.Active && user.EmailVerifiedAt != null) &&
             user.DeletedAt == null);
 
         if (!string.IsNullOrWhiteSpace(search))
@@ -110,7 +110,7 @@ public sealed class UserRepository : IUserRepository
         CancellationToken cancellationToken)
         => await _dbContext.Users
             .Where(user =>
-                user.Status == UserStatus.Inactive &&
+                user.Status == UserStatus.Inactive && user.EmailVerifiedAt == null &&
                 user.CreatedAt < cutoffUtc)
             .ToListAsync(cancellationToken);
 
@@ -201,9 +201,11 @@ public sealed class UserRepository : IUserRepository
             await current.CountAsync(cancellationToken),
             await current.CountAsync(user => user.Status == UserStatus.Active, cancellationToken),
             await current.CountAsync(user => user.Status == UserStatus.Suspended, cancellationToken),
-            await current.CountAsync(user => user.Status == UserStatus.Inactive, cancellationToken),
+            await current.CountAsync(user => user.EmailVerifiedAt == null, cancellationToken),
             await users.CountAsync(user => user.DeletedAt != null, cancellationToken),
-            await current.CountAsync(user => user.CreatedAt >= createdSinceUtc, cancellationToken));
+            await current.CountAsync(user => user.CreatedAt >= createdSinceUtc, cancellationToken),
+            await current.CountAsync(user => user.Status == UserStatus.PendingActivation, cancellationToken),
+            await current.CountAsync(user => user.Status == UserStatus.Inactive, cancellationToken));
     }
 
     public async Task<IReadOnlyList<DateTime>> GetCreationTimesAsync(

@@ -45,6 +45,34 @@ public sealed class ClassroomMaterialsTests
     }
 
     [Fact]
+    public async Task Material_detail_checks_parent_visibility_and_current_enrollment()
+    {
+        await using var db = NewDb();
+        var studentId = Guid.NewGuid();
+        var classroom = AddClass(db);
+        var other = AddClass(db);
+        var enrollment = new ClassEnrollment { ClassId = classroom.Id, StudentId = studentId };
+        var published = new ClassroomMaterial { ClassId = classroom.Id, Kind = "Link", Status = "Published" };
+        var draft = new ClassroomMaterial { ClassId = classroom.Id, Kind = "Link", Status = "Draft" };
+        var foreign = new ClassroomMaterial { ClassId = other.Id, Kind = "Link", Status = "Published" };
+        db.ClassEnrollments.Add(enrollment);
+        db.ClassroomMaterials.AddRange(published, draft, foreign);
+        await db.SaveChangesAsync();
+        using var services = Services(db, new FakeStorage());
+        var controller = Controller(services, studentId, "User");
+
+        Assert.Equal(published.Id, (await controller.Get(classroom.Id, published.Id, default)).Id);
+        await Assert.ThrowsAsync<ClassRuleException>(() => controller.Get(classroom.Id, draft.Id, default));
+        await Assert.ThrowsAsync<ClassRuleException>(() => controller.Get(classroom.Id, foreign.Id, default));
+        await Assert.ThrowsAsync<ClassRuleException>(() => controller.GetDownloadUrl(other.Id, foreign.Id, default));
+
+        enrollment.Status = EnrollmentStatus.Withdrawn;
+        enrollment.WithdrawnAt = DateTime.UtcNow;
+        await db.SaveChangesAsync();
+        await Assert.ThrowsAsync<ClassRuleException>(() => controller.Get(classroom.Id, published.Id, default));
+    }
+
+    [Fact]
     public async Task Teacher_can_upload_only_to_a_class_they_are_assigned_to()
     {
         await using var db = NewDb();

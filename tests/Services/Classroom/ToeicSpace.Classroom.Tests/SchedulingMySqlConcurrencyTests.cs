@@ -1,3 +1,8 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using ToeicSpace.Classroom.Application.Interfaces;
+using ToeicSpace.Classroom.Application.Services;
+using ToeicSpace.Classroom.Application.DTOs.Assignments;
+using ToeicSpace.Classroom.Infrastructure.Persistence.Repositories;
 using Microsoft.EntityFrameworkCore;
 using System.Data;
 using MySqlConnector;
@@ -24,6 +29,34 @@ public sealed class SchedulingMySqlFactAttribute : FactAttribute
 // Without MySQL, the in-memory suite runs; these scenarios remain UNVERIFIED.
 public sealed class SchedulingMySqlConcurrencyTests
 {
+    [SchedulingMySqlFact]
+    public async Task Instant_meeting_has_one_reservation_across_writers()
+    {
+        var seed = await SeedAsync();
+        await using var db = Db();
+        db.TeacherGoogleConnections.Add(new TeacherGoogleConnection
+        {
+            TeacherId = seed.TeacherA, EncryptedRefreshToken = "test", ConnectedAt = DateTime.UtcNow
+        });
+        await db.SaveChangesAsync();
+        async Task<bool> Reserve()
+        {
+            await using var writer = Db();
+            try
+            {
+                await new InstantMeetingRepository(writer, TimeProvider.System)
+                    .ReserveAsync(seed.A, seed.TeacherA, default);
+                return true;
+            }
+            catch (ClassRuleException ex) when (ex.Code == "meeting_pending") { return false; }
+        }
+        Assert.Single(await Task.WhenAll(Reserve(), Reserve()), x => x);
+        var row = await db.InstantMeetings.SingleAsync(x => x.ClassId == seed.A);
+        row.EndedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync();
+        Assert.True(await Reserve());
+    }
+
     private static string? Connection => Environment.GetEnvironmentVariable("CLASSROOM_SCHEDULING_TEST_DB");
     private static ClassroomDbContext Db()
     {
@@ -75,6 +108,76 @@ public sealed class SchedulingMySqlConcurrencyTests
         catch (ClassRuleException ex) when (ex.Code is "schedule_conflict" or "concurrency_conflict" or "unique_constraint") { return false; }
         catch (MySqlException ex) when (ex.Number is 1205 or 1213 or 1062) { return false; }
         catch (DbUpdateException ex) when (ex.InnerException is MySqlException { Number: 1062 or 1205 or 1213 }) { return false; }
+    }
+
+    [SchedulingMySqlFact]
+    public async Task Concurrent_file_submissions_consume_only_one_slot()
+    {
+        await using var setup = Db();
+        await setup.Database.MigrateAsync();
+        var now = TimeProvider.System.GetUtcNow().UtcDateTime;
+        var cls = new Class { Code = Guid.NewGuid().ToString("N"), Name = "Concurrency", Status = ClassStatus.Active };
+        var student = Guid.NewGuid();
+        var assignment = new ClassAssignment
+        {
+            ClassId = cls.Id, Title = "Upload", Kind = AssignmentKind.FileAssignment,
+            Status = AssignmentStatus.Published, AvailableFrom = now.AddHours(-1), MaxAttempts = 1
+        };
+        var files = Enumerable.Range(0, 2).Select(_ => new AssignmentFile
+        {
+            AssignmentId = assignment.Id, UploadedBy = student, FileName = "work.pdf",
+            ObjectKey = Guid.NewGuid().ToString("N"), ContentType = "application/pdf", SizeBytes = 4, UploadedAt = now
+        }).ToArray();
+        setup.Classes.Add(cls);
+        setup.ClassEnrollments.Add(new ClassEnrollment { ClassId = cls.Id, StudentId = student });
+        setup.ClassAssignments.Add(assignment);
+        setup.Set<AssignmentFile>().AddRange(files);
+        await setup.SaveChangesAsync();
+
+        var ready = new SubmissionBarrier();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        async Task<AssignmentSubmissionDto?> Submit(AssignmentFile file)
+        {
+            await using var db = Db();
+            var classes = new ClassRepository(db);
+            var access = new ClassAccessService(classes, new EnrollmentRepository(db));
+            var assignments = new ClassAssignmentRepository(db);
+            var service = new AssignmentWorkService(access, new StudentAssignmentAccess(access, classes, assignments, TimeProvider.System),
+                assignments, new AssignmentWorkRepository(db), new GradebookDataReader(db), null!,
+                new RacingUnitOfWork(new UnitOfWork(db), ready), TimeProvider.System, NullLogger<AssignmentWorkService>.Instance);
+            try
+            {
+                return await service.SubmitAsync(cls.Id, assignment.Id, student, file.Id, [file.Id], timeout.Token);
+            }
+            catch (ClassRuleException ex) when (ex.Code is "concurrency_conflict" or "unique_constraint")
+            {
+                return null;
+            }
+        }
+
+        var results = await Task.WhenAll(files.Select(Submit));
+        Assert.Single(results, x => x is not null);
+        var recorded = await setup.AssignmentSubmissions.AsNoTracking().SingleAsync(x => x.AssignmentId == assignment.Id);
+        Assert.Equal(1, recorded.Version);
+        Assert.Equal(1, await setup.Set<AssignmentFile>().CountAsync(x => x.AssignmentId == assignment.Id && x.SubmissionId != null));
+    }
+
+    private sealed class SubmissionBarrier
+    {
+        public int Arrived;
+        public TaskCompletionSource Ready { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+
+    private sealed class RacingUnitOfWork(IUnitOfWork inner, SubmissionBarrier barrier) : IUnitOfWork
+    {
+        public async Task<int> SaveChangesAsync(CancellationToken ct)
+        {
+            if (Interlocked.Increment(ref barrier.Arrived) == 2) barrier.Ready.TrySetResult();
+            await barrier.Ready.Task.WaitAsync(ct);
+            return await inner.SaveChangesAsync(ct);
+        }
+
+        public Task<IClassroomTransaction> BeginTransactionAsync(CancellationToken ct) => inner.BeginTransactionAsync(ct);
     }
 
     [SchedulingMySqlFact]

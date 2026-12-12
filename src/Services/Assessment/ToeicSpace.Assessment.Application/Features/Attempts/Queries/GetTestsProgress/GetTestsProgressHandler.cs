@@ -20,7 +20,7 @@ public sealed class GetTestsProgressHandler : IRequestHandler<GetTestsProgressQu
         var owner = _access.RequireLearner();
         var attempts = await _access.Eligible()
             .AsNoTracking()
-            .Where(attempt => attempt.UserId == owner && attempt.TestId != null)
+            .Where(attempt => attempt.UserId == owner && attempt.AssignmentId == null && attempt.TestId != null)
             .ToListAsync(cancellationToken);
 
         if (attempts.Count == 0)

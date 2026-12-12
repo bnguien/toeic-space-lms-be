@@ -8,10 +8,9 @@ case "${1:-Assessment}" in
   Assessment|assessment) area=Assessment ;;
   Identity|identity) area=Identity ;;
   Classroom|classroom) area=Classroom ;;
-  Payment|payment) area=Payment ;;
   Content|content) area=Content ;;
   Notification|notification) area=Notification ;;
-  *) echo 'Usage: docker compose --profile tools run --rm migrations [All|Assessment|Identity|Classroom|Content|Payment|Notification]' >&2; exit 2 ;;
+  *) echo 'Usage: docker compose --profile tools run --rm migrations [All|Assessment|Identity|Classroom|Content|Notification]' >&2; exit 2 ;;
 esac
 if [[ "$#" -gt 1 ]]; then
   echo 'Only a service name is accepted; this command only updates to the latest migration.' >&2
@@ -20,7 +19,7 @@ fi
 
 areas=("$area")
 if [[ "$area" == All ]]; then
-  areas=(Identity Classroom Assessment Content Payment Notification)
+  areas=(Identity Classroom Assessment Content Notification)
 fi
 for area in "${areas[@]}"; do
   connection_key="ConnectionStrings__${area}Database"

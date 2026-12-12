@@ -30,28 +30,43 @@ public sealed class AttendanceRepository(
             e.ClassId == cls && e.StudentId == s.StudentId && e.Status == EnrollmentStatus.Active &&
             e.WithdrawnAt == null));
 
-    public async Task<object> ReadAsync(Guid id, Guid actor, string role, string kind, string? search,
-        CancellationToken ct)
+    private static IQueryable<AttendanceRecordDto> ProjectRecords(IQueryable<AttendanceRecord> records) => records
+        .Select(x => new AttendanceRecordDto(x.Id, x.ClassSessionId, x.StudentId, x.Status, x.Note,
+            x.RecordedBy, x.RecordedAt, x.UpdatedAt));
+
+    public async Task<IReadOnlyList<AttendanceRecordDto>> ReadRecordsAsync(
+        Guid id, Guid actor, string role, CancellationToken ct)
+    {
+        await Authorize(id, actor, role, ct);
+        return await ProjectRecords(db.Set<AttendanceRecord>().AsNoTracking().Where(x => x.ClassSessionId == id)).ToListAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<AttendanceAuditDto>> ReadAuditAsync(
+        Guid id, Guid actor, string role, CancellationToken ct)
+    {
+        await Authorize(id, actor, role, ct);
+        if (role != "Admin") throw new ClassRuleException("forbidden_class", "Admin required.", 403);
+        return await db.Set<AttendanceAudit>().AsNoTracking().Where(x => x.ClassSessionId == id)
+            .OrderBy(x => x.ModifiedAt)
+            .Select(x => new AttendanceAuditDto(x.Id, x.ClassSessionId, x.StudentId, x.PreviousStatus, x.NewStatus,
+                x.Action, x.ModifiedBy, x.ModifiedAt, x.Note))
+            .ToListAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<AttendanceRosterEntryDto>> ReadRosterAsync(
+        Guid id, Guid actor, string role, string? search, CancellationToken ct)
     {
         var session = await Authorize(id, actor, role, ct);
-        if (kind == "audit")
-        {
-            if (role != "Admin") throw new ClassRuleException("forbidden_class", "Admin required.", 403);
-            return await db.Set<AttendanceAudit>().AsNoTracking().Where(x => x.ClassSessionId == id)
-                .OrderBy(x => x.ModifiedAt).ToListAsync(ct);
-        }
-
-        var records = await db.Set<AttendanceRecord>().AsNoTracking().Where(x => x.ClassSessionId == id)
-            .ToListAsync(ct);
-        if (kind == "records") return records;
+        var records = (await ProjectRecords(db.Set<AttendanceRecord>().AsNoTracking().Where(x => x.ClassSessionId == id)).ToListAsync(ct))
+            .ToLookup(x => x.StudentId);
         var students = Eligible(session.ClassId);
         if (!string.IsNullOrWhiteSpace(search))
             students = students.Where(x => x.Name.Contains(search) || x.Email.Contains(search));
-        return (await students.OrderBy(x => x.Name).ToListAsync(ct)).Select(s => new
+        return (await students.OrderBy(x => x.Name).ToListAsync(ct)).Select(s =>
         {
-            s.StudentId, s.Name, s.Email,
-            Status = records.FirstOrDefault(r => r.StudentId == s.StudentId)?.Status.ToString() ?? "NotRecorded",
-            Record = records.FirstOrDefault(r => r.StudentId == s.StudentId)
+            var record = records[s.StudentId].FirstOrDefault();
+            return new AttendanceRosterEntryDto(s.StudentId, s.Name, s.Email,
+                record?.Status.ToString() ?? "NotRecorded", record);
         }).ToArray();
     }
 
@@ -119,6 +134,7 @@ public sealed class AttendanceRepository(
         if (tx is not null) await tx.CommitAsync(ct);
     }
 
-    public async Task<object> HistoryAsync(Guid student, CancellationToken ct) => await db.Set<AttendanceRecord>()
-        .AsNoTracking().Where(x => x.StudentId == student).OrderByDescending(x => x.RecordedAt).ToListAsync(ct);
+    public async Task<IReadOnlyList<AttendanceRecordDto>> HistoryAsync(Guid student, CancellationToken ct) =>
+        await ProjectRecords(db.Set<AttendanceRecord>().AsNoTracking().Where(x => x.StudentId == student)
+            .OrderByDescending(x => x.RecordedAt)).ToListAsync(ct);
 }

@@ -18,7 +18,7 @@ public sealed class ResumeAttemptHandler : IRequestHandler<ResumeAttemptCommand,
     }
 
     public Task<AttemptDto> Handle(ResumeAttemptCommand request, CancellationToken cancellationToken)
-        => _access.MutateAsync(request.AttemptId, async (attempt, _) =>
+        => _access.MutateAsync(request.AttemptId, async (attempt, _, closeAt) =>
         {
             if (attempt.Status != AttemptStatus.InProgress)
             {
@@ -26,6 +26,7 @@ public sealed class ResumeAttemptHandler : IRequestHandler<ResumeAttemptCommand,
             }
 
             attempt.LastActivityAt = _access.Now;
+            _access.EnsureBeforeClose(closeAt);
             await _context.SaveChangesAsync(cancellationToken);
 
             return await _documents.ReadAsync(attempt, cancellationToken);

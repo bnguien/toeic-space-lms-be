@@ -7,5 +7,6 @@ public enum CellStatus
     Late = 2,
     Overdue = 3,
     /// <summary>Completed, but the score is not published to the student yet. Never carries a score.</summary>
-    Pending = 4
+    Pending = 4,
+    Submitted = 5
 }

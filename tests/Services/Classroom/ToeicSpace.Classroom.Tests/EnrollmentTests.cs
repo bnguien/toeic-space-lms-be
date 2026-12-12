@@ -1,3 +1,4 @@
+using ToeicSpace.Classroom.API.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -30,7 +31,7 @@ public sealed class EnrollmentTests
     private static EnrollStudentHandler EnrollHandler(ClassroomDbContext db, IUnitOfWork? uow = null) =>
         new(new ClassRepository(db), new EnrollmentRepository(db), new StudentEligibilityService(new StudentReadRepository(db),
                 NullLogger<StudentEligibilityService>.Instance),
-            uow ?? new UnitOfWork(db), TimeProvider.System, NullLogger<EnrollStudentHandler>.Instance);
+            new FacilityRepository(db), uow ?? new UnitOfWork(db), TimeProvider.System, NullLogger<EnrollStudentHandler>.Instance);
 
     private static WithdrawStudentHandler WithdrawHandler(ClassroomDbContext db) =>
         new(new ClassRepository(db), new EnrollmentRepository(db), new StudentReadRepository(db),
@@ -84,6 +85,20 @@ public sealed class EnrollmentTests
         Assert.Equal(first.Id, Assert.Single(history.Items).Id);
         Assert.Equal("Learner", history.Items[0].StudentName);
         Assert.Empty((await ListHandler(db).Handle(new GetClassEnrollmentsQuery(classId, EnrollmentStatus.Active, Guid.NewGuid()), default)).Items);
+    }
+
+    [Fact]
+    public async Task Full_class_rejects_a_new_enrollment_without_writing_a_second_row()
+    {
+        await using var db = NewDb();
+        var (classId, studentId) = await SetupAsync(db);
+        (await db.Classes.SingleAsync()).MaxStudents = 1;
+        db.ClassEnrollments.Add(new ClassEnrollment { ClassId = classId, StudentId = Guid.NewGuid() });
+        await db.SaveChangesAsync();
+        var error = await Assert.ThrowsAsync<ClassRuleException>(() => EnrollHandler(db)
+            .Handle(new EnrollStudentCommand(studentId) { ClassId = classId, AdminId = Admin }, default));
+        Assert.Equal("class_full", error.Code);
+        Assert.Equal(1, await db.ClassEnrollments.CountAsync());
     }
 
     [Theory]
@@ -207,7 +222,7 @@ public sealed class EnrollmentTests
     {
         foreach (var method in typeof(ClassEnrollmentsController).GetMethods().Where(x => x.Name is "List" or "Enroll" or "Bulk" or "Import" or "Withdraw"))
             Assert.Contains(method.DeclaringType!.GetCustomAttributes(typeof(AuthorizeAttribute), false)
-                .Cast<AuthorizeAttribute>(), x => x.Policy == "Admin");
+                .Cast<AuthorizeAttribute>(), x => x.Policy == AuthorizationPolicies.EnrollmentManage);
     }
 
     [Fact]

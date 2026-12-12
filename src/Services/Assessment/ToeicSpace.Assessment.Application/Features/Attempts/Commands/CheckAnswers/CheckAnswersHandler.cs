@@ -24,7 +24,7 @@ public sealed class CheckAnswersHandler : IRequestHandler<CheckAnswersCommand, R
     }
 
     public Task<RevealDto> Handle(CheckAnswersCommand request, CancellationToken cancellationToken)
-        => _access.MutateAsync(request.AttemptId, async (attempt, _) =>
+        => _access.MutateAsync(request.AttemptId, async (attempt, _, closeAt) =>
         {
             if (attempt.Mode == AttemptMode.FullTest)
             {
@@ -77,6 +77,7 @@ public sealed class CheckAnswersHandler : IRequestHandler<CheckAnswersCommand, R
                 .ToList();
 
             attempt.LastActivityAt = now;
+            _access.EnsureBeforeClose(closeAt);
             await _context.SaveChangesAsync(cancellationToken);
 
             var history = await _history.HistoryAsync(attempt.UserId, attempt.Id,

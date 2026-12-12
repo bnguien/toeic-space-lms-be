@@ -6,14 +6,14 @@ services:
 
   messagebroker:
     image: rabbitmq:4-management
-    profiles: ["identity", "classroom", "content", "payment", "notification", "full"]
+    profiles: ["identity", "classroom", "content", "notification", "full"]
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
     restart: always
     ports:
-      - "${RABBITMQ_PORT}:5672"
-      - "${RABBITMQ_MANAGEMENT_PORT}:15672"
+      - "${LMS_PRIVATE_BIND_ADDRESS:-127.0.0.1}:${RABBITMQ_PORT}:5672"
+      - "${LMS_PRIVATE_BIND_ADDRESS:-127.0.0.1}:${RABBITMQ_MANAGEMENT_PORT}:15672"
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
     healthcheck:
@@ -37,7 +37,7 @@ services:
     profiles: ["identity", "classroom", "notification", "full"]
     restart: always
     ports:
-      - "${REDIS_PORT}:6379"
+      - "${LMS_PRIVATE_BIND_ADDRESS:-127.0.0.1}:${REDIS_PORT}:6379"
     volumes:
       - redis_data:/data
     healthcheck:
@@ -68,7 +68,7 @@ services:
       MYSQL_PASSWORD: ${IDENTITY_DB_PASSWORD}
       MYSQL_ROOT_PASSWORD: ${IDENTITY_DB_ROOT_PASSWORD}
     ports:
-      - "${IDENTITY_DB_PORT}:3306"
+      - "${LMS_PRIVATE_BIND_ADDRESS:-127.0.0.1}:${IDENTITY_DB_PORT}:3306"
     restart: always
     volumes:
       - identity_db_data:/var/lib/mysql
@@ -108,6 +108,8 @@ services:
       CloudflareR2__SecretKey: ${R2_SECRET_KEY}
       CloudflareR2__BucketName: ${R2_BUCKET_NAME}
 
+      Activation__LoginUrl: ${ACTIVATION_LOGIN_URL:-http://localhost:15173/login}
+      Activation__LifetimeHours: ${ACTIVATION_LIFETIME_HOURS:-24}
       Smtp__Server: ${SMTP_SERVER}
       Smtp__Port: ${SMTP_PORT}
       Smtp__SenderName: ${SMTP_SENDER_NAME}
@@ -154,7 +156,7 @@ services:
       messagebroker:
         condition: service_healthy
     ports:
-      - "${IDENTITY_API_PORT}:8080"
+      - "${LMS_PRIVATE_BIND_ADDRESS:-127.0.0.1}:${IDENTITY_API_PORT}:8080"
     deploy:
       resources:
         limits:
@@ -255,7 +257,7 @@ services:
       MYSQL_PASSWORD: ${ASSESSMENT_DB_PASSWORD}
       MYSQL_ROOT_PASSWORD: ${ASSESSMENT_DB_ROOT_PASSWORD}
     ports:
-      - "${ASSESSMENT_DB_PORT}:3306"
+      - "${LMS_PRIVATE_BIND_ADDRESS:-127.0.0.1}:${ASSESSMENT_DB_PORT}:3306"
     restart: always
     volumes:
       - assessment_db_data:/var/lib/mysql
@@ -289,6 +291,7 @@ services:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT}
       ASPNETCORE_HTTP_PORTS: 8080
       DOTNET_gcServer: "0"
+      Classroom__BaseUrl: http://classroom-api:8080/
       InternalApi__Key: ${INTERNAL_API_KEY}
       CloudflareR2__Endpoint: ${R2_ENDPOINT}
       CloudflareR2__AccessKey: ${R2_ACCESS_KEY}
@@ -321,7 +324,7 @@ services:
       messagebroker:
         condition: service_healthy
     ports:
-      - "${ASSESSMENT_API_PORT}:8080"
+      - "${LMS_PRIVATE_BIND_ADDRESS:-127.0.0.1}:${ASSESSMENT_API_PORT}:8080"
     deploy:
       resources:
         limits:
@@ -355,8 +358,6 @@ services:
         Server=content-db;Port=3306;Database=${CONTENT_DB_NAME};User=${CONTENT_DB_USER};Password=${CONTENT_DB_PASSWORD};
       ConnectionStrings__NotificationDatabase: >-
         Server=${NOTIFICATION_DB_HOST:-notification-db};Port=3306;Database=${NOTIFICATION_DB_NAME:-toeic_space_lms_notification};User=${NOTIFICATION_DB_USER:-notification_user};Password=${NOTIFICATION_DB_PASSWORD:-};
-      ConnectionStrings__PaymentDatabase: >-
-        Server=payment-db;Port=3306;Database=${PAYMENT_DB_NAME};User=${PAYMENT_DB_USER};Password=${PAYMENT_DB_PASSWORD};
     volumes:
       - .:/source:ro
     networks:
@@ -375,7 +376,7 @@ services:
       MYSQL_PASSWORD: ${CONTENT_DB_PASSWORD}
       MYSQL_ROOT_PASSWORD: ${CONTENT_DB_ROOT_PASSWORD}
     ports:
-      - "${CONTENT_DB_PORT}:3306"
+      - "${LMS_PRIVATE_BIND_ADDRESS:-127.0.0.1}:${CONTENT_DB_PORT}:3306"
     volumes:
       - content_db_data:/var/lib/mysql
     healthcheck:
@@ -419,61 +420,7 @@ services:
       content-db:
         condition: service_healthy
     ports:
-      - "${CONTENT_API_PORT}:8080"
-    networks:
-      - backend-network
-
-  # ==================================================
-  # PAYMENT
-  # ==================================================
-
-  payment-db:
-    image: mysql:8.4
-    profiles: ["payment", "full"]
-    environment:
-      MYSQL_DATABASE: ${PAYMENT_DB_NAME}
-      MYSQL_USER: ${PAYMENT_DB_USER}
-      MYSQL_PASSWORD: ${PAYMENT_DB_PASSWORD}
-      MYSQL_ROOT_PASSWORD: ${PAYMENT_DB_ROOT_PASSWORD}
-    ports:
-      - "${PAYMENT_DB_PORT:-13310}:3306"
-    volumes:
-      - payment_db_data:/var/lib/mysql
-    healthcheck:
-      test: ["CMD-SHELL", 'MYSQL_PWD="$$MYSQL_PASSWORD" mysql --protocol=TCP -h 127.0.0.1 -u "$$MYSQL_USER" --database="$$MYSQL_DATABASE" -e "SELECT 1" >/dev/null']
-      interval: 5s
-      timeout: 5s
-      retries: 10
-    networks:
-      - backend-network
-
-  payment-api:
-    image: toeicspace-lms/payment-api
-    profiles: ["payment", "full"]
-    build:
-      context: .
-      dockerfile: src/Services/Payment/ToeicSpace.Payment.API/Dockerfile
-    environment:
-      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT}
-      ASPNETCORE_HTTP_PORTS: 8080
-      ConnectionStrings__PaymentDatabase: Server=payment-db;Port=3306;Database=${PAYMENT_DB_NAME};User=${PAYMENT_DB_USER};Password=${PAYMENT_DB_PASSWORD};
-      RabbitMQ__Host: messagebroker
-      RabbitMQ__Username: ${RABBITMQ_USER}
-      RabbitMQ__Password: ${RABBITMQ_PASSWORD}
-      Jwt__Issuer: ${JWT_ISSUER}
-      Jwt__Audience: ${JWT_AUDIENCE}
-      Jwt__PublicKey: ${JWT_PUBLIC_KEY}
-      ForwardedHeaders__KnownNetworks__0: ${TRUSTED_PROXY_NETWORK}
-      SePay__Bank: ${SEPAY_BANK:-}
-      SePay__AccountNumber: ${SEPAY_ACCOUNT_NUMBER:-}
-      SePay__WebhookApiKey: ${SEPAY_WEBHOOK_API_KEY:-}
-    depends_on:
-      messagebroker:
-        condition: service_healthy
-      payment-db:
-        condition: service_healthy
-    ports:
-      - "${PAYMENT_API_PORT:-16006}:8080"
+      - "${LMS_PRIVATE_BIND_ADDRESS:-127.0.0.1}:${CONTENT_API_PORT}:8080"
     networks:
       - backend-network
 
@@ -490,7 +437,7 @@ services:
       MYSQL_PASSWORD: ${CLASSROOM_DB_PASSWORD}
       MYSQL_ROOT_PASSWORD: ${CLASSROOM_DB_ROOT_PASSWORD}
     ports:
-      - "${CLASSROOM_DB_PORT}:3306"
+      - "${LMS_PRIVATE_BIND_ADDRESS:-127.0.0.1}:${CLASSROOM_DB_PORT}:3306"
     volumes:
       - classroom_db_data:/var/lib/mysql
     healthcheck:
@@ -527,6 +474,7 @@ services:
       GoogleMeet__ClientId: ${GOOGLE_MEET_CLIENT_ID}
       GoogleMeet__ClientSecret: ${GOOGLE_MEET_CLIENT_SECRET}
       GoogleMeet__RedirectUri: ${GOOGLE_MEET_REDIRECT_URI}
+      GoogleMeet__SuccessRedirectUri: ${GOOGLE_MEET_SUCCESS_REDIRECT_URI:-}
       GoogleMeet__EncryptionKey: ${GOOGLE_MEET_ENCRYPTION_KEY}
     depends_on:
       classroom-db:
@@ -534,7 +482,7 @@ services:
       identity-api:
         condition: service_started
     ports:
-      - "${CLASSROOM_API_PORT}:8080"
+      - "${LMS_PRIVATE_BIND_ADDRESS:-127.0.0.1}:${CLASSROOM_API_PORT}:8080"
     networks:
       - backend-network
 
@@ -548,7 +496,7 @@ services:
       MYSQL_PASSWORD: ${NOTIFICATION_DB_PASSWORD}
       MYSQL_ROOT_PASSWORD: ${NOTIFICATION_DB_ROOT_PASSWORD}
     ports:
-      - "${NOTIFICATION_DB_PORT:-3311}:3306"
+      - "${LMS_PRIVATE_BIND_ADDRESS:-127.0.0.1}:${NOTIFICATION_DB_PORT:-3311}:3306"
     volumes:
       - notification_db_data:/var/lib/mysql
     healthcheck:
@@ -591,7 +539,7 @@ services:
 
     profiles: ["notification", "full"]
     ports:
-      - "${NOTIFICATION_API_PORT:-6007}:8080"
+      - "${LMS_PRIVATE_BIND_ADDRESS:-127.0.0.1}:${NOTIFICATION_API_PORT:-6007}:8080"
 
   notification-api-b:
     <<: *notification-common
@@ -600,7 +548,7 @@ services:
 
   api-gateway:
     image: toeicspace-lms/api-gateway
-    profiles: ["identity", "assessment", "classroom", "content", "payment", "notification", "full"]
+    profiles: ["identity", "assessment", "classroom", "content", "notification", "full"]
     build:
       context: .
       dockerfile: src/ApiGateways/ToeicSpace.ApiGateway/Dockerfile
@@ -614,7 +562,6 @@ services:
       ReverseProxy__Clusters__assessment-cluster__Destinations__destination1__Address: http://assessment-api:8080/
       ReverseProxy__Clusters__classroom-cluster__Destinations__destination1__Address: http://classroom-api:8080/
       ReverseProxy__Clusters__content-cluster__Destinations__destination1__Address: http://content-api:8080/
-      ReverseProxy__Clusters__payment-cluster__Destinations__destination1__Address: http://payment-api:8080/
       ReverseProxy__Clusters__notification-cluster__Destinations__destination1__Address: http://notification-api:8080/
       NotificationReplicaB: ${NOTIFICATION_REPLICA_B:-false}
       ForwardedHeaders__KnownNetworks__0: ${TRUSTED_PROXY_NETWORK}
@@ -647,7 +594,6 @@ volumes:
   assessment_db_data:
   classroom_db_data:
   content_db_data:
-  payment_db_data:
   notification_db_data:
   rabbitmq_data:
   redis_data:

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Text.RegularExpressions;
 
 namespace ToeicSpace.Identity.Infrastructure.Services.Email;
 
@@ -28,17 +29,31 @@ public sealed class EmailTemplateRenderer
         => RenderAsync("Services/Email/Templates/PasswordChange.html", fullName, otp,
             expirationMinutes, supportEmail, cancellationToken);
 
+    public async Task<string> RenderAccountActivationEmailAsync(
+        string fullName, string temporaryPassword, int expirationHours, string loginUrl, string supportEmail,
+        CancellationToken cancellationToken = default)
+    {
+        var template = await ReadTemplateAsync("Services/Email/Templates/AccountActivation.html", cancellationToken);
+        return Regex.Replace(template, @"\{\{([A-Za-z]+)\}\}", match => match.Groups[1].Value switch
+        {
+            "FullName" => WebUtility.HtmlEncode(fullName),
+            "TemporaryPassword" => WebUtility.HtmlEncode(temporaryPassword),
+            "ExpirationHours" => expirationHours.ToString(CultureInfo.InvariantCulture),
+            "LoginUrl" => WebUtility.HtmlEncode(loginUrl),
+            "SupportEmail" => WebUtility.HtmlEncode(supportEmail),
+            "CurrentYear" => DateTime.UtcNow.Year.ToString(CultureInfo.InvariantCulture),
+            _ => match.Value
+        });
+    }
+
+    private static Task<string> ReadTemplateAsync(string relativePath, CancellationToken cancellationToken)
+        => File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, relativePath), cancellationToken);
+
     private static async Task<string> RenderAsync(
         string relativePath, string fullName, string otp, int expirationMinutes, string supportEmail,
         CancellationToken cancellationToken)
     {
-        var templatePath = Path.Combine(
-            AppContext.BaseDirectory,
-            relativePath);
-
-        var template = await File.ReadAllTextAsync(
-            templatePath,
-            cancellationToken);
+        var template = await ReadTemplateAsync(relativePath, cancellationToken);
 
         return template
             .Replace(

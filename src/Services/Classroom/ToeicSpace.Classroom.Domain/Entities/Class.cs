@@ -13,6 +13,7 @@ public sealed class Class
     public ClassStatus? ArchivedFromStatus { get; set; }
     public DateOnly? StartDate { get; set; }
     public DateOnly? EndDate { get; set; }
+    public int MaxStudents { get; set; } = 30;
     public Guid? DefaultRoomId { get; set; }
     public DateTime CreatedAt { get; set; }
     public Guid CreatedBy { get; set; }

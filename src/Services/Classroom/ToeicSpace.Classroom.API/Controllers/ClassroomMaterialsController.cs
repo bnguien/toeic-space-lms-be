@@ -1,3 +1,4 @@
+using ToeicSpace.Classroom.API.Security;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -20,7 +21,7 @@ namespace ToeicSpace.Classroom.API.Controllers;
 
 [ApiController]
 [Route("api/v1/classes/{classId:guid}/materials")]
-[Authorize(Roles = "Admin,Teacher,User")]
+[Authorize(Policy = AuthorizationPolicies.MaterialRead)]
 public sealed class ClassroomMaterialsController(ISender sender) : ControllerBase
 {
     private ClassroomMaterialActor Actor
@@ -46,7 +47,7 @@ public sealed class ClassroomMaterialsController(ISender sender) : ControllerBas
     }
 
     [HttpPost("uploads")]
-    [Authorize(Roles = "Admin,Teacher")]
+    [Authorize(Policy = AuthorizationPolicies.MaterialManage)]
     [RequestSizeLimit(55_000_000)]
     [RequestFormLimits(MultipartBodyLengthLimit = 55_000_000)]
     public async Task<MaterialUploadResponse> Upload(Guid classId, IFormFile file, CancellationToken ct)
@@ -61,7 +62,7 @@ public sealed class ClassroomMaterialsController(ISender sender) : ControllerBas
     }
 
     [HttpPost]
-    [Authorize(Roles = "Admin,Teacher")]
+    [Authorize(Policy = AuthorizationPolicies.MaterialManage)]
     public async Task<ActionResult<ClassroomMaterialView>> Create(
         Guid classId, ClassroomMaterialRequest request, CancellationToken ct)
     {
@@ -89,7 +90,7 @@ public sealed class ClassroomMaterialsController(ISender sender) : ControllerBas
     }
 
     [HttpPut("{id:guid}")]
-    [Authorize(Roles = "Admin,Teacher")]
+    [Authorize(Policy = AuthorizationPolicies.MaterialManage)]
     public async Task<ClassroomMaterialView> Update(
         Guid classId, Guid id, ClassroomMaterialRequest request, CancellationToken ct)
     {
@@ -101,7 +102,7 @@ public sealed class ClassroomMaterialsController(ISender sender) : ControllerBas
     }
 
     [HttpDelete("{id:guid}")]
-    [Authorize(Roles = "Admin,Teacher")]
+    [Authorize(Policy = AuthorizationPolicies.MaterialManage)]
     public async Task<IActionResult> Delete(Guid classId, Guid id, CancellationToken ct)
     {
         await sender.Send(new DeleteClassroomMaterialCommand(classId, id, Actor), ct);
@@ -109,7 +110,7 @@ public sealed class ClassroomMaterialsController(ISender sender) : ControllerBas
     }
 
     [HttpPatch("{id:guid}/status")]
-    [Authorize(Roles = "Admin,Teacher")]
+    [Authorize(Policy = AuthorizationPolicies.MaterialManage)]
     public async Task<ClassroomMaterialView> SetStatus(
         Guid classId, Guid id, ClassroomMaterialStatusRequest request, CancellationToken ct)
     {
@@ -119,7 +120,7 @@ public sealed class ClassroomMaterialsController(ISender sender) : ControllerBas
     }
 
     [HttpPatch("{id:guid}")]
-    [Authorize(Roles = "Admin,Teacher")]
+    [Authorize(Policy = AuthorizationPolicies.MaterialManage)]
     public async Task<ClassroomMaterialView> Edit(
         Guid classId, Guid id, ClassroomMaterialEditRequest request, CancellationToken ct)
     {

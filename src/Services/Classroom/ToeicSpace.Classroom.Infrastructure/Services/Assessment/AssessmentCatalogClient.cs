@@ -31,7 +31,12 @@ public sealed class AssessmentCatalogClient(
     IHttpContextAccessor httpContext,
     ILogger<AssessmentCatalogClient> logger) : IAssessmentCatalogClient
 {
+    internal static readonly TimeSpan RequestBudget = TimeSpan.FromSeconds(10);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions PoolJson = new(Json)
+    {
+        RespectRequiredConstructorParameters = true
+    };
 
     private sealed record SourceDetail(Guid Id, string? Title, int? QuestionCount, int? DurationMinutes,
         IReadOnlyList<JsonElement>? Items);
@@ -41,13 +46,16 @@ public sealed class AssessmentCatalogClient(
     public async Task<AssessmentSourceDto?> GetPublishedSourceAsync(AssignmentKind kind, Guid sourceId,
         CancellationToken ct)
     {
+        const string operation = "catalog_detail";
         var path = kind == AssignmentKind.Test ? $"api/v1/tests/{sourceId:D}" : $"api/v1/practice-sets/{sourceId:D}";
-        return await SendAsync(new HttpRequestMessage(HttpMethod.Get, Url(path)), async response =>
+        return await SendAsync(new HttpRequestMessage(HttpMethod.Get, Url(path)), operation, async (response, budget) =>
         {
             if (response.StatusCode == HttpStatusCode.NotFound) return null;
-            EnsureSuccess(response, path);
-            var detail = await response.Content.ReadFromJsonAsync<SourceDetail>(Json, ct);
-            return detail is null || detail.Id != sourceId ? null : ToSource(kind, detail);
+            AssessmentHttpErrors.EnsureSuccess(response, logger, operation);
+            var detail = await response.Content.ReadFromJsonAsync<SourceDetail>(Json, budget);
+            return detail is not null && detail.Id == sourceId && ToSource(kind, detail) is { } source
+                ? source
+                : throw AssessmentHttpErrors.Failure(logger, operation, "invalid_payload");
         }, ct);
     }
 
@@ -55,13 +63,16 @@ public sealed class AssessmentCatalogClient(
         IReadOnlyCollection<Guid> usedSetIds, CancellationToken ct)
     {
         const string path = "api/v1/practice-sets/pool";
+        const string operation = "practice_pool";
         var request = AsTeacher(HttpMethod.Post, path,
             new { part = PartName(part), levels, excludeSetIds = usedSetIds });
-        return SendAsync(request, async response =>
+        return SendAsync(request, operation, async (response, budget) =>
         {
-            EnsureSuccess(response, path);
-            return await response.Content.ReadFromJsonAsync<PracticePoolDto>(Json, ct)
-                ?? throw Unavailable("Assessment returned an empty practice pool.");
+            AssessmentHttpErrors.EnsureSuccess(response, logger, operation);
+            var pool = await response.Content.ReadFromJsonAsync<PracticePoolDto>(PoolJson, budget);
+            return pool?.Levels is not null
+                ? pool
+                : throw AssessmentHttpErrors.Failure(logger, operation, "invalid_payload");
         }, ct);
     }
 
@@ -69,6 +80,7 @@ public sealed class AssessmentCatalogClient(
         IReadOnlyCollection<Guid> usedSetIds, CancellationToken ct)
     {
         const string path = "api/v1/practice-sets/draws";
+        const string operation = "practice_draw";
         var request = AsTeacher(HttpMethod.Post, path, new
         {
             title,
@@ -77,33 +89,37 @@ public sealed class AssessmentCatalogClient(
             levels = draw.Levels ?? [],
             excludeSetIds = usedSetIds
         });
-        return SendAsync(request, async response =>
+        return SendAsync(request, operation, async (response, budget) =>
         {
             if (response.StatusCode == HttpStatusCode.Conflict
-                && (await response.Content.ReadFromJsonAsync<Problem>(Json, ct))?.Code == "practice_pool_short")
+                && (await response.Content.ReadFromJsonAsync<Problem>(Json, budget))?.Code == "practice_pool_short")
                 throw new ClassRuleException("practice_pool_short",
                     "Not enough questions left that this class has not been given.", 409);
-            EnsureSuccess(response, path);
-            var detail = await response.Content.ReadFromJsonAsync<SourceDetail>(Json, ct);
+            AssessmentHttpErrors.EnsureSuccess(response, logger, operation);
+            var detail = await response.Content.ReadFromJsonAsync<SourceDetail>(Json, budget);
             return (detail is null ? null : ToSource(AssignmentKind.PracticeSet, detail))
-                ?? throw Unavailable("Assessment returned an invalid practice set.");
+                ?? throw AssessmentHttpErrors.Failure(logger, operation, "invalid_payload");
         }, ct);
     }
 
     private static string PartName(int part) => $"Part{part}";
 
-    private static AssessmentSourceDto? ToSource(AssignmentKind kind, SourceDetail detail) =>
-        string.IsNullOrWhiteSpace(detail.Title)
-            ? null
-            : new AssessmentSourceDto(kind, detail.Id, detail.Title.Trim(),
-                detail.QuestionCount ?? detail.Items?.Count ?? 0, detail.DurationMinutes ?? 0);
+    private static AssessmentSourceDto? ToSource(AssignmentKind kind, SourceDetail detail)
+    {
+        var questionCount = detail.QuestionCount ?? detail.Items?.Count;
+        return detail.Id != Guid.Empty && !string.IsNullOrWhiteSpace(detail.Title)
+            && questionCount is >= 0 && detail.DurationMinutes is >= 0
+            ? new AssessmentSourceDto(kind, detail.Id, detail.Title.Trim(),
+                questionCount.Value, detail.DurationMinutes.Value)
+            : null;
+    }
 
     private Uri Url(string path)
     {
         var baseUrl = options.Value.BaseUrl;
-        if (string.IsNullOrWhiteSpace(baseUrl))
-            throw Unavailable("Assessment integration is not configured.");
-        return new Uri(new Uri(baseUrl.TrimEnd('/') + "/"), path);
+        if (!AssessmentHttpErrors.TryBaseUri(baseUrl, out var baseUri))
+            throw AssessmentHttpErrors.Failure(logger, "catalog", "configuration");
+        return new Uri(baseUri, path);
     }
 
     private HttpRequestMessage AsTeacher(HttpMethod method, string path, object body)
@@ -115,31 +131,22 @@ public sealed class AssessmentCatalogClient(
         return request;
     }
 
-    private void EnsureSuccess(HttpResponseMessage response, string path)
-    {
-        if (response.IsSuccessStatusCode) return;
-        logger.LogError("Assessment call {Path} failed with {Status}", path, (int)response.StatusCode);
-        throw Unavailable("Assessment is temporarily unavailable.");
-    }
-
-    private async Task<T> SendAsync<T>(HttpRequestMessage request, Func<HttpResponseMessage, Task<T>> read,
+    private async Task<T> SendAsync<T>(HttpRequestMessage request, string operation, Func<HttpResponseMessage, CancellationToken, Task<T>> read,
         CancellationToken ct)
     {
         using (request)
         {
             try
             {
-                using var response = await http.SendAsync(request, ct);
-                return await read(response);
+                using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                budget.CancelAfter(RequestBudget);
+                using var response = await http.SendAsync(request, budget.Token);
+                return await read(response, budget.Token);
             }
-            catch (Exception ex) when (ex is HttpRequestException or JsonException
-                                           || (ex is TaskCanceledException && !ct.IsCancellationRequested))
+            catch (Exception ex) when (AssessmentHttpErrors.IsDownstreamFailure(ex, ct))
             {
-                logger.LogError(ex, "Assessment call {Path} failed", request.RequestUri?.AbsolutePath);
-                throw Unavailable("Assessment is temporarily unavailable.");
+                throw AssessmentHttpErrors.FromException(logger, operation, ex);
             }
         }
     }
-
-    private static ClassRuleException Unavailable(string message) => new("assessment_unavailable", message, 503);
 }

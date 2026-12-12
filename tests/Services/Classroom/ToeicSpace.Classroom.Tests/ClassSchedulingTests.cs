@@ -1,3 +1,11 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using ToeicSpace.Classroom.API.Contracts.Schedules;
+using ToeicSpace.Classroom.Application.Features.Schedules.Commands.CreateSchedule;
+using ToeicSpace.Classroom.Application.Features.Schedules.Commands.UpdateSchedule;
+using ToeicSpace.Classroom.Application.Features.Schedules.Queries.GetSchedule;
+using ToeicSpace.Classroom.Application.Features.Schedules.Queries.ListSchedules;
+using ToeicSpace.Classroom.API.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.AspNetCore.Authorization;
@@ -143,6 +151,43 @@ public sealed class ClassSchedulingTests
     }
 
     [Fact]
+    public async Task Schedule_use_cases_keep_the_existing_JSON_contract()
+    {
+        var (db, scheduling, _, classId, teacherId, _) = await SetupAsync();
+        await using (db)
+        {
+            var json = new JsonSerializerOptions(JsonSerializerDefaults.Web)
+            {
+                Converters = { new JsonStringEnumConverter() }
+            };
+            var input = new ScheduleInput(classId, [DayOfWeek.Monday], new TimeOnly(9, 0),
+                new TimeOnly(10, 0), teacherId, SessionMode.Online, Zone.Id,
+                new DateOnly(2026, 11, 16), new DateOnly(2026, 11, 30), [new DateOnly(2026, 11, 23)]);
+            var created = await new CreateScheduleHandler(scheduling).Handle(new(input, Admin), default);
+            var entity = await scheduling.GetScheduleAsync(created.Id, default);
+            var expected = JsonSerializer.Serialize(entity, json);
+
+            Assert.Equal(expected, JsonSerializer.Serialize(created, json));
+            Assert.Equal(expected, JsonSerializer.Serialize(
+                await new GetScheduleHandler(scheduling).Handle(new(created.Id), default), json));
+            Assert.Equal("[" + expected + "]", JsonSerializer.Serialize(
+                await new ListSchedulesHandler(scheduling).Handle(new(classId), default), json));
+
+            var body = JsonSerializer.Deserialize<UpdateScheduleRequest>(JsonSerializer.Serialize(new
+            {
+                Input = input with { StartTime = new TimeOnly(11, 0), EndTime = new TimeOnly(12, 0) },
+                ExpectedVersion = created.Version
+            }, json), json)!;
+            var (schedule, sessions) = await new UpdateScheduleHandler(scheduling).Handle(
+                new(created.Id, body.Input, body.ExpectedVersion, Admin), default);
+            var updated = await scheduling.GetScheduleAsync(created.Id, default);
+
+            Assert.Equal(JsonSerializer.Serialize(new { Schedule = updated, Sessions = sessions }, json),
+                JsonSerializer.Serialize(new ScheduleUpdateResponse(schedule, sessions), json));
+        }
+    }
+
+    [Fact]
     public async Task Schedule_update_preserves_time_override_and_reports_terminal_sessions()
     {
         var (db, scheduling, _, cls, teacher, _) = await SetupAsync();
@@ -237,12 +282,12 @@ public sealed class ClassSchedulingTests
     [Fact]
     public void Scheduling_routes_enforce_role_boundaries()
     {
-        Assert.Equal("Admin", typeof(ClassSchedulesController).GetCustomAttributes(typeof(AuthorizeAttribute), true)
+        Assert.Equal(AuthorizationPolicies.ScheduleManage, typeof(ClassSchedulesController).GetCustomAttributes(typeof(AuthorizeAttribute), true)
             .Cast<AuthorizeAttribute>().Single().Policy);
         var create = typeof(ClassSessionsController).GetMethod("Create")!;
         Assert.Contains(create.GetCustomAttributes(typeof(AuthorizeAttribute), true)
-            .Cast<AuthorizeAttribute>(), x => x.Roles == "Admin,Teacher");
-        Assert.Equal("Admin", typeof(ClassSessionsController).GetMethod("Audit")!
+            .Cast<AuthorizeAttribute>(), x => x.Policy == AuthorizationPolicies.SessionManage);
+        Assert.Equal(AuthorizationPolicies.SessionAudit, typeof(ClassSessionsController).GetMethod("Audit")!
             .GetCustomAttributes(typeof(AuthorizeAttribute), true).Cast<AuthorizeAttribute>()
             .First(x => x.Policy is not null).Policy);
     }

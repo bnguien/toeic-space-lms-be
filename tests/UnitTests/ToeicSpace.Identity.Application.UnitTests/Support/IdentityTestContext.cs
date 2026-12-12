@@ -78,9 +78,9 @@ public sealed class IdentityTestContext : IAsyncDisposable
 
     public SessionIssuer SessionIssuer { get; }
 
-    public static async Task<IdentityTestContext> CreateAsync()
+    public static async Task<IdentityTestContext> CreateAsync(string connectionString = "DataSource=:memory:")
     {
-        var connection = new SqliteConnection("DataSource=:memory:");
+        var connection = new SqliteConnection(connectionString);
         await connection.OpenAsync();
 
         var dbContext = new IdentityDbContext(
@@ -118,8 +118,8 @@ public sealed class IdentityTestContext : IAsyncDisposable
         return user;
     }
 
-    public LoginHandler LoginHandler()
-        => new(Users, PasswordHasher, LoginAttemptLimiter, SessionIssuer, NullLogger<LoginHandler>.Instance);
+    public LoginHandler LoginHandler(ToeicSpace.Identity.Application.Interfaces.Security.IAccountActivation? activation = null)
+        => new(Users, PasswordHasher, LoginAttemptLimiter, SessionIssuer, NullLogger<LoginHandler>.Instance, activation!);
 
     public RefreshSessionHandler RefreshHandler()
         => new(RefreshTokens, TokenGenerator, Users, SessionIssuer, SessionOptions, Time, NullLogger<RefreshSessionHandler>.Instance);

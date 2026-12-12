@@ -8,8 +8,11 @@ public sealed class ClassAssignmentConfiguration : IEntityTypeConfiguration<Clas
 {
     public void Configure(EntityTypeBuilder<ClassAssignment> b)
     {
-        b.ToTable("ClassAssignments");
+        b.ToTable("ClassAssignments", t => t.HasCheckConstraint("CK_ClassAssignment_MaxAttempts",
+            "`MaxAttempts` IS NULL OR `MaxAttempts` > 0"));
         b.HasKey(x => x.Id);
+        b.Property(x => x.Revision).IsConcurrencyToken();
+        b.Property(x => x.MaxScore).HasPrecision(7, 2);
         b.Property(x => x.Title).HasMaxLength(ClassAssignment.TitleMaxLength).IsRequired();
         b.Property(x => x.Instructions).HasMaxLength(ClassAssignment.InstructionsMaxLength);
         b.Property(x => x.Kind).HasConversion<string>().HasMaxLength(16).IsRequired();

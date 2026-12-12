@@ -1,3 +1,4 @@
+using ToeicSpace.Classroom.API.Security;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -19,7 +20,7 @@ namespace ToeicSpace.Classroom.API.Controllers;
 
 [ApiController]
 [Route("api/v1/classes/{classId:guid}/enrollments")]
-[Authorize(Policy = "Admin")]
+[Authorize(Policy = AuthorizationPolicies.EnrollmentManage)]
 public sealed class ClassEnrollmentsController(ISender sender, IEnrollmentImportReader reader) : ControllerBase
 {
     private Guid AdminId => Guid.TryParse(User.FindFirst(AccessTokenDefaults.SubjectClaim)?.Value, out var id)

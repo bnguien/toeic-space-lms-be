@@ -39,11 +39,15 @@ internal static class GradebookSnapshotLoader
             : await reader.GetRosterAsync(info.ClassId, ct);
 
         var assignments = await assignmentSource.GetAssignmentsAsync(info.ClassId, ct);
-        var attempts = roster.Count == 0 || assignments.Count == 0
-            ? []
-            : await assessment.GetAttemptsAsync([.. roster.Select(s => s.StudentId)],
-                [.. assignments.Select(a => new GradebookSourceRef(a.Kind, a.SourceId)).Distinct()], ct);
-        return new(info, roster, assignments, attempts, await reader.GetAttendanceAsync(info.ClassId, ct),
+        var studentIds = roster.Select(s => s.StudentId).ToArray();
+        var sources = assignments.Where(a => a.Kind != AssignmentKind.FileAssignment)
+            .Select(a => new GradebookSourceRef(a.Kind, a.SourceId, a.AssignmentId)).Distinct().ToArray();
+        var files = assignments.Where(a => a.Kind == AssignmentKind.FileAssignment).Select(a => a.AssignmentId).ToArray();
+        var attempts = studentIds.Length == 0 || sources.Length == 0
+            ? [] : await assessment.GetAttemptsAsync(studentIds, sources, ct);
+        var fileResults = studentIds.Length == 0 || files.Length == 0
+            ? [] : await reader.GetFileResultsAsync(info.ClassId, files, studentIds, ct);
+        return new(info, roster, assignments, attempts, fileResults, await reader.GetAttendanceAsync(info.ClassId, ct),
             await reader.GetPublishedAssignmentIdsAsync(info.ClassId, ct));
     }
 
@@ -51,9 +55,10 @@ internal static class GradebookSnapshotLoader
     {
         var now = clock.GetUtcNow().UtcDateTime;
         var byUser = s.Attempts.ToLookup(a => a.UserId);
+        var filesByUser = s.FileResults.ToLookup(a => a.StudentId);
         return [.. s.Roster.Select(student => GradebookCalculator.BuildRow(student, s.Assignments,
             [.. byUser[student.StudentId]], s.Attendance.GetValueOrDefault(student.StudentId, AttendanceCounts.Empty),
-            now, s.Published, studentView))];
+            now, s.Published, studentView, [.. filesByUser[student.StudentId]]))];
     }
 
     public static GradebookQueryOptions Normalize(GradebookQueryOptions o)
@@ -90,10 +95,10 @@ internal static class GradebookSnapshotLoader
         var student = s.Roster[0];
 
         var history = new List<AttemptHistoryItemDto>();
-        foreach (var assignment in s.Assignments)
+        foreach (var assignment in s.Assignments.Where(a => a.Kind != AssignmentKind.FileAssignment))
         {
             var visible = GradebookCalculator.IsVisible(assignment, s.Published.Contains(assignment.AssignmentId), studentView);
-            foreach (var attempt in GradebookCalculator.AttemptsFor(assignment, s.Attempts.Where(a => a.UserId == studentId)))
+            foreach (var attempt in GradebookCalculator.AttemptsFor(assignment, studentId, s.Attempts))
             {
                 var raw = string.Equals(attempt.Mode, "FullTest", StringComparison.OrdinalIgnoreCase) ? attempt.TotalScore : (int?)null;
                 history.Add(new(attempt.AttemptId, assignment.AssignmentId, assignment.Title, attempt.Title,
@@ -105,8 +110,12 @@ internal static class GradebookSnapshotLoader
         }
 
         history = [.. history.OrderByDescending(h => h.SubmittedAt)];
-        var trend = history.Where(h => h.ScoreVisible && h.ScorePercent.HasValue).OrderBy(h => h.SubmittedAt)
-            .Select(h => new TrendPointDto(h.SubmittedAt, h.ScorePercent!.Value, h.AssignmentTitle)).ToList();
+        var titles = s.Assignments.ToDictionary(x => x.AssignmentId, x => x.Title);
+        var trend = history.Where(h => h.ScoreVisible && h.ScorePercent.HasValue)
+            .Select(h => new TrendPointDto(h.SubmittedAt, h.ScorePercent!.Value, h.AssignmentTitle))
+            .Concat(row.Cells.Where(c => c.EffectiveSubmissionId.HasValue && c.ScorePercent.HasValue && c.SubmittedAt.HasValue)
+                .Select(c => new TrendPointDto(c.SubmittedAt!.Value, c.ScorePercent!.Value, titles[c.AssignmentId])))
+            .OrderBy(h => h.At).ToList();
         var counts = s.Attendance.GetValueOrDefault(studentId, AttendanceCounts.Empty);
         var attendance = new AttendanceSummaryDto(counts.Present, counts.Late, counts.Absent, counts.Excused,
             counts.Recorded, GradebookCalculator.AttendanceRate(counts),

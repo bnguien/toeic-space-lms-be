@@ -151,7 +151,7 @@ public static class DependencyInjection
         services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
         services.AddSingleton<IAccessTokenIssuer, JwtAccessTokenIssuer>();
         services.AddSingleton<IRefreshTokenGenerator, RefreshTokenGenerator>();
-        services.AddSingleton<ITemporaryPasswordGenerator, TemporaryPasswordGenerator>();
+        services.AddScoped<IAccountActivation, AccountActivation>();
         services.AddSingleton<ILoginAttemptLimiter, RedisLoginAttemptLimiter>();
         services.AddHostedService<AdminAccountBootstrapper>();
         services.AddSingleton<IOtpGenerator, CryptographicOtpGenerator>();
@@ -164,7 +164,6 @@ public static class DependencyInjection
 
         services.AddMessagingBus(configuration, configurator =>
         {
-            configurator.AddConsumer<PaymentReconciliationConsumer>();
             configurator.AddConsumer<UserRegistrationOtpRequestedConsumer>();
             configurator.AddConsumer<PasswordResetRequestedConsumer>();
             configurator.AddConsumer<PasswordChangeRequestedConsumer>();

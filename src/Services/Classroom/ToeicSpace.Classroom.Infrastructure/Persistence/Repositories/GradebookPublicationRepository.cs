@@ -28,6 +28,8 @@ public sealed class GradebookPublicationRepository(
         }
         else
             return;
-        await db.SaveChangesAsync(ct);
+        var assignment = await db.ClassAssignments.SingleOrDefaultAsync(x => x.Id == assignmentId && x.ClassId == classId, ct);
+        if (assignment is not null) assignment.Revision = Guid.NewGuid();
+        await PersistenceExceptionTranslator.ExecuteAsync(() => db.SaveChangesAsync(ct));
     }
 }

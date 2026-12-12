@@ -23,7 +23,8 @@ public sealed class StudentSynchronizationRequestedConsumer(IdentityDbContext db
                 user.Id, user.FullName, user.Email, user.Role.ToString(),
                 deleted ? "Deleted" : user.Status.ToString(),
                 !deleted && user.EmailVerifiedAt is not null,
-                !deleted && user.Role == UserRole.User && user.Status == UserStatus.Active && user.EmailVerifiedAt is not null,
+                !deleted && user.Role == UserRole.User && (user.Status == UserStatus.PendingActivation ||
+                    user.Status == UserStatus.Active && user.EmailVerifiedAt is not null),
                 user.Version));
         }
         await db.SaveChangesAsync(ct);

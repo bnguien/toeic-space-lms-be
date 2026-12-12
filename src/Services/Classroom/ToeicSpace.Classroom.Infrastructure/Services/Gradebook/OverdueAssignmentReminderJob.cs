@@ -37,7 +37,7 @@ public sealed class OverdueAssignmentReminderJob(
         foreach (var cls in classes)
         {
             var assignments = await assignmentSource.GetAssignmentsAsync(cls.Id, ct);
-            var overdue = assignments.Where(a => a.DueAt is { } due && due < now).ToList();
+            var overdue = assignments.Where(a => a.DueAt is { } due && due < now && (a.CloseAt == null || a.CloseAt > now)).ToList();
             if (overdue.Count == 0) continue;
 
             var activeStudents = await db.ClassEnrollments.AsNoTracking()
@@ -63,8 +63,8 @@ public sealed class OverdueAssignmentReminderJob(
             IReadOnlyList<AssessmentAttempt> attempts;
             try
             {
-                var sources = overdue.Select(a => new GradebookSourceRef(a.Kind, a.SourceId)).Distinct().ToArray();
-                attempts = await assessment.GetAttemptsAsync(candidates, sources, ct);
+                var sources = overdue.Where(a => a.Kind != AssignmentKind.FileAssignment).Select(a => new GradebookSourceRef(a.Kind, a.SourceId, a.AssignmentId)).Distinct().ToArray();
+                attempts = sources.Length == 0 ? [] : await assessment.GetAttemptsAsync(candidates, sources, ct);
             }
             catch (ClassRuleException ex) when (ex.StatusCode == 503)
             {
@@ -72,13 +72,21 @@ public sealed class OverdueAssignmentReminderJob(
                 continue;
             }
 
+            var fileIds = overdue.Where(a => a.Kind == AssignmentKind.FileAssignment)
+                .Select(a => a.AssignmentId).ToArray();
+            var submitted = (await db.AssignmentSubmissions.AsNoTracking()
+                .Where(s => fileIds.Contains(s.AssignmentId) && candidates.Contains(s.StudentId))
+                .Select(s => new { s.AssignmentId, s.StudentId }).Distinct().ToListAsync(ct))
+                .Select(s => (s.AssignmentId, s.StudentId)).ToHashSet();
+
             var byUser = attempts.ToLookup(a => a.UserId);
             var addedForClass = false;
             foreach (var assignment in overdue)
             {
                 var recipients = activeStudents
                     .Where(studentId => !alreadyReminded.Contains((assignment.AssignmentId, studentId))
-                        && GradebookCalculator.AttemptsFor(assignment, byUser[studentId]).Count == 0)
+                        && !submitted.Contains((assignment.AssignmentId, studentId))
+                        && GradebookCalculator.AttemptsFor(assignment, studentId, byUser[studentId]).Count == 0)
                     .ToArray();
                 if (recipients.Length == 0) continue;
 

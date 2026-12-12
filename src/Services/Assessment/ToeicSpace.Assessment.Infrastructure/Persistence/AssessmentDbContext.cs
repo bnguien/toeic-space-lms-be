@@ -29,8 +29,8 @@ public class AssessmentDbContext : DbContext, IAssessmentDbContext
     public DbSet<ToeicAttemptQuestion> ToeicAttemptQuestions => Set<ToeicAttemptQuestion>();
     public DbSet<PracticeAttemptState> PracticeAttemptStates => Set<PracticeAttemptState>();
 
-    // All lifecycle mutations (including autosave) lock the same per-user/source fence first.
-    // The fence key is the attempt's source: a practice set ID or a test ID (the column keeps its original name).
+    // All lifecycle mutations (including autosave) lock the same per-user attempt fence first.
+    // The fence key is the assignment ID for assigned work and the source ID for independent practice.
     // Content writers do not acquire this fence: their existing Set -> Questions -> Passages order is preserved.
     public Task<T> ExecuteAttemptUpdateAsync<T>(Guid userId, Guid setId, Func<Task<T>> update, CancellationToken ct)
         => ExecuteContentUpdateAsync(async () =>

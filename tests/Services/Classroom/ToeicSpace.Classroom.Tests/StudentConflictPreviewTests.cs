@@ -107,15 +107,17 @@ public sealed class StudentConflictPreviewTests
         Assert.Equal(1, result.ConflictCount);
     }
 
-    [Fact]
-    public async Task Enrollment_preview_warns_without_writing_or_preventing_enrollment()
+    [Theory]
+    [InlineData("Active", true)]
+    [InlineData("PendingActivation", false)]
+    public async Task Enrollment_preview_warns_without_writing_or_preventing_enrollment(string status, bool verified)
     {
         await using var db = NewDb();
         var a = AddClass(db, Guid.NewGuid());
         var b = AddClass(db, Guid.NewGuid());
         var student = Guid.NewGuid();
         db.Students.Add(new StudentReadModel { StudentId = student, Name = "Student", Email = "s@example.com",
-            Role = "User", Status = "Active", IsVerified = true, IsEligible = true });
+            Role = "User", Status = status, IsVerified = verified, IsEligible = true });
         Enroll(db, b, student);
         db.ClassSessions.AddRange(
             new ClassSession { ClassId = a.Id, Title = "Proposed", StartAt = Start, EndAt = Start.AddHours(1) },
@@ -130,7 +132,7 @@ public sealed class StudentConflictPreviewTests
         Assert.False(await db.ClassEnrollments.AnyAsync(x => x.ClassId == a.Id));
         var handler = new EnrollStudentHandler(new ClassRepository(db), new EnrollmentRepository(db),
             new StudentEligibilityService(new StudentReadRepository(db), NullLogger<StudentEligibilityService>.Instance),
-            new UnitOfWork(db), clock, NullLogger<EnrollStudentHandler>.Instance);
+            new FacilityRepository(db), new UnitOfWork(db), clock, NullLogger<EnrollStudentHandler>.Instance);
         var enrolled = await handler.Handle(new EnrollStudentCommand(student)
             { ClassId = a.Id, AdminId = Guid.NewGuid() }, default);
         Assert.Equal(student, enrolled.StudentId);

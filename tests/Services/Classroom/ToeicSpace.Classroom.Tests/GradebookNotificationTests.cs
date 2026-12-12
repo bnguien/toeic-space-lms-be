@@ -132,7 +132,7 @@ public sealed class GradebookNotificationTests
         await db.SaveChangesAsync();
 
         var doneAttempt = new AssessmentAttempt(Guid.NewGuid(), doneStudent, null, overdueSetId, "Practice", "HW",
-            Now.AddDays(-3), Now.AddDays(-3).AddMinutes(10), 600, 0, 0, 0, 8, 10);
+            Now.AddDays(-3), Now.AddDays(-3).AddMinutes(10), 600, 0, 0, 0, 8, 10, overdueAssignment.AssignmentId, "Completed");
         var assessment = new FakeAssessment(doneAttempt);
         var job = new OverdueAssignmentReminderJob(db,
             new FakeAssignments(overdueAssignment, futureAssignment, completedClassOverdue),

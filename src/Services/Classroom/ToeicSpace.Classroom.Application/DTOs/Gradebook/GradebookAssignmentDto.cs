@@ -11,4 +11,4 @@ public sealed record GradebookAssignmentDto(
     bool IsPublished,
     int CompletedCount,
     int OverdueCount,
-    double? AveragePercent);
+    double? AveragePercent, decimal? MaxScore = null);

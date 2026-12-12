@@ -24,6 +24,7 @@ public sealed class CreateClassHandler(
         var adminId = request.AdminId;
 
         Class.ValidateMetadata(codeInput, name, description, startDate, endDate);
+        if (request.MaxStudents <= 0) throw new ClassRuleException("invalid_capacity", "Class capacity must be positive.");
         var code = codeInput.Trim();
         if (await db.CodeExistsAsync(code, ct))
             throw new ClassRuleException("duplicate_code", "Class code already exists.", 409);
@@ -31,6 +32,7 @@ public sealed class CreateClassHandler(
         var entity = new Class
         {
             Code = code,
+            MaxStudents = request.MaxStudents,
             Name = name.Trim(),
             Description = description?.Trim(),
             StartDate = startDate,

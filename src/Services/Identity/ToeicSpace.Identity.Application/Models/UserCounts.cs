@@ -9,4 +9,6 @@ public sealed record UserCounts(
     int Suspended,
     int Unverified,
     int Deleted,
-    int CreatedSince);
+    int CreatedSince,
+    int PendingActivation,
+    int Inactive);

@@ -1,4 +1,5 @@
 using ToeicSpace.Assessment.Application.DTOs.Attempts;
+using ToeicSpace.Assessment.Application.Models.Attempts;
 
 namespace ToeicSpace.Assessment.Application.Features.Attempts.Commands.StartPracticeSetAttempt;
 
@@ -13,4 +14,7 @@ public sealed record StartPracticeSetAttemptCommand(
     long ExpectedGeneration,
     PracticeSelection Selection = PracticeSelection.All,
     int? Count = null,
-    bool Restart = false) : IRequest<AttemptDto>;
+    bool Restart = false) : IRequest<AttemptDto>
+{
+    public AssignmentAttemptContext? Assignment { get; init; }
+}

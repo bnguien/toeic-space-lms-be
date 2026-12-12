@@ -24,6 +24,17 @@ public sealed class ClassAssignmentRepository(ClassroomDbContext db) : IClassAss
                 .ToListAsync(ct);
         });
 
+    public Task<IReadOnlyList<Guid>> ListUsedPracticeSetIdsAsync(Guid classId, CancellationToken ct) =>
+        PersistenceExceptionTranslator.ExecuteAsync<IReadOnlyList<Guid>>(async () =>
+            await db.ClassAssignments.AsNoTracking()
+                .Where(a => a.ClassId == classId && a.Kind == AssignmentKind.PracticeSet && a.SourceId.HasValue)
+                .Select(a => a.SourceId!.Value)
+                .Distinct()
+                .ToListAsync(ct));
+
+    public Task<ClassAssignment?> FindByIdAsync(Guid assignmentId, CancellationToken ct) =>
+        db.ClassAssignments.AsNoTracking().SingleOrDefaultAsync(x => x.Id == assignmentId, ct);
+
     public void Add(ClassAssignment assignment) => db.ClassAssignments.Add(assignment);
 
     public void Remove(ClassAssignment assignment) => db.ClassAssignments.Remove(assignment);

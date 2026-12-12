@@ -9,7 +9,7 @@ using ToeicSpace.Identity.Domain.Exceptions;
 
 namespace ToeicSpace.Identity.Application.Features.Authentication.Commands.Login;
 
-public sealed class LoginHandler : IRequestHandler<LoginCommand, AuthSession>
+public sealed class LoginHandler : IRequestHandler<LoginCommand, LoginResult>
 {
     private readonly IUserRepository _userRepository;
     private readonly IPasswordHasher _passwordHasher;
@@ -17,21 +17,25 @@ public sealed class LoginHandler : IRequestHandler<LoginCommand, AuthSession>
     private readonly SessionIssuer _sessionIssuer;
     private readonly ILogger<LoginHandler> _logger;
 
+    private readonly IAccountActivation _activation;
+
     public LoginHandler(
         IUserRepository userRepository,
         IPasswordHasher passwordHasher,
         ILoginAttemptLimiter loginAttemptLimiter,
         SessionIssuer sessionIssuer,
-        ILogger<LoginHandler> logger)
+        ILogger<LoginHandler> logger,
+        IAccountActivation activation)
     {
         _userRepository = userRepository;
         _passwordHasher = passwordHasher;
         _loginAttemptLimiter = loginAttemptLimiter;
         _sessionIssuer = sessionIssuer;
         _logger = logger;
+        _activation = activation;
     }
 
-    public async Task<AuthSession> Handle(
+    public async Task<LoginResult> Handle(
         LoginCommand request,
         CancellationToken cancellationToken)
     {
@@ -62,6 +66,13 @@ public sealed class LoginHandler : IRequestHandler<LoginCommand, AuthSession>
         }
 
         // The password is proven at this point, so these messages do not leak account existence.
+        if (user.Status == ToeicSpace.Identity.Domain.Enums.UserStatus.PendingActivation)
+        {
+            var token = await _activation.BeginFirstLoginAsync(user.Id, user.PasswordHash!, cancellationToken);
+            await _loginAttemptLimiter.ResetAsync(email, cancellationToken);
+            return new FirstLoginRequired(token);
+        }
+
         if (user.EmailVerifiedAt is null)
         {
             throw AppException.Forbidden(
@@ -87,7 +98,7 @@ public sealed class LoginHandler : IRequestHandler<LoginCommand, AuthSession>
             user.Id,
             user.Role);
 
-        return session;
+        return new SignedIn(session);
     }
 
     private static AppException InvalidCredentials()

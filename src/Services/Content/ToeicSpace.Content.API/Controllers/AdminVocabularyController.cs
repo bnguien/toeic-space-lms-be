@@ -1,3 +1,4 @@
+using ToeicSpace.Content.API.Security;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -10,7 +11,7 @@ namespace ToeicSpace.Content.API.Controllers;
 /// <summary>Admin import of the roadmap stage files from <c>data/vocabulary</c>.</summary>
 [ApiController]
 [Route("api/v1/admin/vocabulary")]
-[Authorize(Policy = "Admin")]
+[Authorize(Policy = AuthorizationPolicies.ContentManage)]
 public sealed class AdminVocabularyController(ISender sender) : ControllerBase
 {
     private const long MaxRequestBytes =

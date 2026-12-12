@@ -1,3 +1,4 @@
+using ToeicSpace.Classroom.API.Security;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -14,7 +15,7 @@ namespace ToeicSpace.Classroom.API.Controllers;
 
 [ApiController]
 [Route("api/v1/rooms")]
-[Authorize(Policy = "Admin")]
+[Authorize(Policy = AuthorizationPolicies.FacilitiesManage)]
 public sealed class RoomsController(ISender sender) : ControllerBase
 {
     [HttpPost]

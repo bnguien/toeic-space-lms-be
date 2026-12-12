@@ -16,17 +16,3 @@ public sealed class CourseEnrollmentConfiguration : IEntityTypeConfiguration<Cou
         b.HasOne<Course>().WithMany().HasForeignKey(x => x.CourseId).OnDelete(DeleteBehavior.Restrict);
     }
 }
-
-public sealed class CourseSlotReservationConfiguration : IEntityTypeConfiguration<CourseSlotReservation>
-{
-    public void Configure(EntityTypeBuilder<CourseSlotReservation> b)
-    {
-        b.ToTable("CourseSlotReservations");
-        b.HasKey(x => x.Id);
-        b.HasIndex(x => x.CheckoutReference).IsUnique();
-        b.HasIndex(x => new { x.CourseId, x.Status });
-        b.HasIndex(x => new { x.UserId, x.CourseId, x.Status });
-        b.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
-        b.HasOne<Course>().WithMany().HasForeignKey(x => x.CourseId).OnDelete(DeleteBehavior.Restrict);
-    }
-}

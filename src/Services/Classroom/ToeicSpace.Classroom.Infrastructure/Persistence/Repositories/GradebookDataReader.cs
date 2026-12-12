@@ -87,6 +87,17 @@ public sealed class GradebookDataReader(ClassroomDbContext db) : IGradebookDataR
                orderby s.StartAt descending
                select new AttendanceEntry(s.Id, s.Title, s.StartAt, r.Status, r.Note)).ToListAsync(ct);
 
+    public async Task<IReadOnlyList<FileGradebookEntry>> GetFileResultsAsync(Guid classId, Guid[] assignmentIds,
+        Guid[] studentIds, CancellationToken ct) =>
+        await (from submission in db.AssignmentSubmissions.AsNoTracking()
+               where assignmentIds.Contains(submission.AssignmentId) && studentIds.Contains(submission.StudentId)
+               select new FileGradebookEntry(submission.AssignmentId, submission.StudentId, submission.Id,
+                   submission.Version, submission.SubmittedAt, submission.IsLate, submission.Score,
+                   db.AssignmentStudentResults.Any(r => r.AssignmentId == submission.AssignmentId &&
+                       r.StudentId == submission.StudentId && r.EffectiveSubmissionId == submission.Id),
+                   db.GradebookPublications.Any(p => p.ClassId == classId && p.AssignmentId == submission.AssignmentId)))
+            .ToListAsync(ct);
+
     public async Task<IReadOnlySet<Guid>> GetPublishedAssignmentIdsAsync(Guid classId, CancellationToken ct) =>
         (await db.GradebookPublications.AsNoTracking().Where(x => x.ClassId == classId)
             .Select(x => x.AssignmentId).ToListAsync(ct)).ToHashSet();

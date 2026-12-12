@@ -13,9 +13,9 @@ public sealed class LoginHandlerTests
         await using var context = await IdentityTestContext.CreateAsync();
         var user = await context.AddUserAsync();
 
-        var session = await context.LoginHandler().Handle(
+        var session = ((SignedIn)await context.LoginHandler().Handle(
             new LoginCommand("  Admin@ToeicSpace.vn ", IdentityTestContext.Password),
-            CancellationToken.None);
+            CancellationToken.None)).Session;
 
         session.AccessToken.Should().NotBeNullOrWhiteSpace();
         session.User.Id.Should().Be(user.Id);

@@ -9,6 +9,8 @@ namespace ToeicSpace.Classroom.Application.Features.Classes.Commands.UpdateClass
 /// </summary>
 public sealed class UpdateClassCommand : IRequest<ClassDetailDto>
 {
+    public int? MaxStudents { get; init; }
+
     private string? code;
     private string? name;
     private string? description;

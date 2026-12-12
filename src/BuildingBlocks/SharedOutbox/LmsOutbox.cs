@@ -5,7 +5,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using ToeicSpace.BuildingBlocks.Messaging;
-using ToeicSpace.BuildingBlocks.Messaging.Events;
 
 namespace ToeicSpace.BuildingBlocks.Persistence;
 
@@ -36,8 +35,9 @@ internal sealed class LmsOutboxMessage
         });
 }
 
-internal sealed class LmsOutboxDispatcher<TContext>(IServiceScopeFactory scopes, IBus bus,
-    ILogger<LmsOutboxDispatcher<TContext>> logger) : BackgroundService where TContext : DbContext
+internal sealed class LmsOutboxDispatcher<TContext, TEvent>(IServiceScopeFactory scopes, IBus bus,
+    ILogger<LmsOutboxDispatcher<TContext, TEvent>> logger) : BackgroundService where TContext : DbContext
+    where TEvent : class, IIntegrationEvent
 {
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
@@ -46,37 +46,39 @@ internal sealed class LmsOutboxDispatcher<TContext>(IServiceScopeFactory scopes,
         {
             try
             {
-                await using var scope = scopes.CreateAsyncScope();
-                var db = scope.ServiceProvider.GetRequiredService<TContext>();
-                var rows = await db.Set<LmsOutboxMessage>()
-                    .Where(x => x.ProcessedOn == null && x.Attempts < 50)
-                    .OrderBy(x => x.OccurredOn).Take(50).ToListAsync(ct);
-                foreach (var row in rows)
-                {
-                    try
-                    {
-                        var type = row.Contract switch
-                        {
-                            nameof(LmsActivityIntegrationEvent) => typeof(LmsActivityIntegrationEvent),
-                            nameof(PaymentReconciliationRequested) => typeof(PaymentReconciliationRequested),
-                            _ => throw new InvalidOperationException("Unknown outbox contract.")
-                        };
-                        var message = JsonSerializer.Deserialize(row.Payload, type)!;
-                        await bus.Publish(message, type, ct);
-                        row.ProcessedOn = DateTime.UtcNow;
-                    }
-                    catch (Exception ex) when (!ct.IsCancellationRequested)
-                    {
-                        row.Attempts++;
-                        logger.LogWarning(ex, "Failed to dispatch outbox event {EventId}, attempt {Attempt}", row.Id, row.Attempts);
-                    }
-                }
-                await db.SaveChangesAsync(ct);
+                await DispatchPendingAsync(ct);
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
                 logger.LogError(ex, "Failed outbox dispatch cycle");
             }
         }
+    }
+
+    internal async Task DispatchPendingAsync(CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<TContext>();
+        var rows = await db.Set<LmsOutboxMessage>()
+            .Where(x => x.ProcessedOn == null && x.Attempts < 50)
+            .OrderBy(x => x.OccurredOn).Take(50).ToListAsync(ct);
+        foreach (var row in rows)
+        {
+            try
+            {
+                if (row.Contract != typeof(TEvent).Name)
+                    throw new InvalidOperationException("Unknown outbox contract.");
+
+                var message = JsonSerializer.Deserialize<TEvent>(row.Payload)!;
+                await bus.Publish(message, typeof(TEvent), ct);
+                row.ProcessedOn = DateTime.UtcNow;
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                row.Attempts++;
+                logger.LogWarning(ex, "Failed to dispatch outbox event {EventId}, attempt {Attempt}", row.Id, row.Attempts);
+            }
+        }
+        await db.SaveChangesAsync(ct);
     }
 }

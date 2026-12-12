@@ -17,7 +17,7 @@ public sealed class SubmitAttemptHandler : IRequestHandler<SubmitAttemptCommand,
     }
 
     public Task<AttemptResultDto> Handle(SubmitAttemptCommand request, CancellationToken cancellationToken)
-        => _access.MutateAsync(request.AttemptId, async (attempt, _) =>
+        => _access.MutateAsync(request.AttemptId, async (attempt, _, closeAt) =>
         {
             if (attempt.Status == AttemptStatus.Abandoned)
             {
@@ -29,6 +29,7 @@ public sealed class SubmitAttemptHandler : IRequestHandler<SubmitAttemptCommand,
 
             if (inProgress)
             {
+                _access.EnsureBeforeClose(closeAt);
                 await _grader.SubmitAsync(content, _access.Now, cancellationToken);
             }
 

@@ -35,9 +35,9 @@ public sealed class RefreshSessionHandlerTests
     {
         await using var context = await IdentityTestContext.CreateAsync();
         var (user, login) = await SignInAsync(context);
-        var otherDevice = await context.LoginHandler().Handle(
+        var otherDevice = ((SignedIn)await context.LoginHandler().Handle(
             new LoginCommand(user.Email, IdentityTestContext.Password),
-            CancellationToken.None);
+            CancellationToken.None)).Session;
 
         var stolenCopy = login.RefreshToken;
         var attackerSession = await Refresh(context, stolenCopy);
@@ -147,9 +147,9 @@ public sealed class RefreshSessionHandlerTests
         UserRole role = UserRole.Admin)
     {
         var user = await context.AddUserAsync(role: role);
-        var session = await context.LoginHandler().Handle(
+        var session = ((SignedIn)await context.LoginHandler().Handle(
             new LoginCommand(user.Email, IdentityTestContext.Password),
-            CancellationToken.None);
+            CancellationToken.None)).Session;
 
         return (user, session);
     }

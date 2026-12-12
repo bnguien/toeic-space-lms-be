@@ -69,7 +69,7 @@ Services/
 ├── Content/
 ├── Classroom/
 ├── Assessment/
-└── Payment/
+└── Notification/
 ```
 
 ### Service đơn giản

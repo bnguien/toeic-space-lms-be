@@ -1,3 +1,4 @@
+using ToeicSpace.Classroom.API.Security;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -10,7 +11,7 @@ namespace ToeicSpace.Classroom.API.Controllers;
 
 /// <summary>Student self-service. The student id always comes from the token, never from the request.</summary>
 [ApiController]
-[Authorize(Roles = "User")]
+[Authorize(Policy = AuthorizationPolicies.LearningReadOwn)]
 public sealed class StudentResultsController(ISender sender) : ControllerBase
 {
     [HttpGet("api/v1/students/me/classes/{classId:guid}/results")]

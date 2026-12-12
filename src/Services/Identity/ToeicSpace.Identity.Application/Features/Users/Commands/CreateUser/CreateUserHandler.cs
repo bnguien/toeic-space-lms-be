@@ -13,23 +13,20 @@ namespace ToeicSpace.Identity.Application.Features.Users.Commands.CreateUser;
 public sealed class CreateUserHandler : IRequestHandler<CreateUserCommand, CreateUserResult>
 {
     private readonly IUserRepository _userRepository;
-    private readonly IPasswordHasher _passwordHasher;
-    private readonly ITemporaryPasswordGenerator _passwordGenerator;
+    private readonly IAccountActivation _activation;
     private readonly ManagedUserReader _reader;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<CreateUserHandler> _logger;
 
     public CreateUserHandler(
         IUserRepository userRepository,
-        IPasswordHasher passwordHasher,
-        ITemporaryPasswordGenerator passwordGenerator,
+        IAccountActivation activation,
         ManagedUserReader reader,
         TimeProvider timeProvider,
         ILogger<CreateUserHandler> logger)
     {
         _userRepository = userRepository;
-        _passwordHasher = passwordHasher;
-        _passwordGenerator = passwordGenerator;
+        _activation = activation;
         _reader = reader;
         _timeProvider = timeProvider;
         _logger = logger;
@@ -55,7 +52,6 @@ public sealed class CreateUserHandler : IRequestHandler<CreateUserCommand, Creat
             throw PhoneTaken();
         }
 
-        var temporaryPassword = _passwordGenerator.Generate();
         var now = _timeProvider.GetUtcNow().UtcDateTime;
         var user = new User
         {
@@ -63,10 +59,8 @@ public sealed class CreateUserHandler : IRequestHandler<CreateUserCommand, Creat
             FullName = request.FullName.Trim(),
             Email = email,
             Phone = phone,
-            PasswordHash = _passwordHasher.Hash(temporaryPassword),
-            EmailVerifiedAt = now,
             Role = role,
-            Status = UserStatus.Active,
+            Status = UserStatus.PendingActivation,
             CreatedAt = now
         };
 
@@ -89,7 +83,7 @@ public sealed class CreateUserHandler : IRequestHandler<CreateUserCommand, Creat
 
         return new CreateUserResult(
             await _reader.ReadAsync(user, cancellationToken),
-            temporaryPassword);
+            await _activation.SendAsync(user.Id, cancellationToken));
     }
 
     private static AppException EmailTaken()

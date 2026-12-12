@@ -34,6 +34,9 @@ public sealed class RetakeAttemptHandler : IRequestHandler<RetakeAttemptCommand,
         var scope = request.Scope!.Value;
         var original = await _access.LoadOwnedAsync(request.AttemptId, track: false, cancellationToken);
 
+        if (original.AssignmentId is not null)
+            throw AppException.Conflict("Start a new attempt from the classroom assignment.", "assignment_retake_requires_launch");
+
         if (original.Status != AttemptStatus.Completed)
         {
             throw AttemptAccess.NotCompleted();

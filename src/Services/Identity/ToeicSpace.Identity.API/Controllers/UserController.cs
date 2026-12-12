@@ -1,3 +1,4 @@
+using ToeicSpace.Identity.API.Security;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -23,7 +24,7 @@ public sealed class UserController : ControllerBase
     }
 
     [HttpGet("me")]
-    [Authorize]
+    [Authorize(Policy = AuthorizationPolicies.AccountSelf)]
     [SwaggerOperation(
         Summary = "Get current user profile",
         Description = "Retrieves the full profile information of the currently authenticated user.")]
@@ -42,7 +43,7 @@ public sealed class UserController : ControllerBase
     }
 
     [HttpPut("me")]
-    [Authorize]
+    [Authorize(Policy = AuthorizationPolicies.AccountSelf)]
     [SwaggerOperation(
         Summary = "Update current user profile",
         Description = "Updates profile fields. UserId is securely extracted from the token.")]

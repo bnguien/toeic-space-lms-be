@@ -27,12 +27,16 @@ public sealed class ToeicAttemptConfiguration : IEntityTypeConfiguration<ToeicAt
         builder.Property(x => x.TotalQuestions)
             .HasDefaultValue(200);
 
+        builder.HasIndex(x => new { x.UserId, x.AssignmentId });
+        builder.Property<Guid?>("ActiveAssignmentId").HasColumnType("char(36)")
+            .HasComputedColumnSql("CASE WHEN `Status` = 'InProgress' THEN `AssignmentId` ELSE NULL END", stored: true);
+        builder.HasIndex("UserId", "ActiveAssignmentId").IsUnique();
         builder.HasIndex(x => x.UserId);
         builder.HasIndex(x => x.TestId);
         builder.HasIndex(x => new { x.UserId, x.TestId });
         builder.HasOne<ToeicPracticeSet>().WithMany().HasForeignKey(x => x.PracticeSetId).OnDelete(DeleteBehavior.Restrict);
         builder.Property<Guid?>("ActivePracticeSetId").HasColumnType("char(36)")
-            .HasComputedColumnSql("CASE WHEN `Status` = 'InProgress' THEN `PracticeSetId` ELSE NULL END", stored: true);
+            .HasComputedColumnSql("CASE WHEN `Status` = 'InProgress' AND `AssignmentId` IS NULL THEN `PracticeSetId` ELSE NULL END", stored: true);
         builder.HasIndex("UserId", "ActivePracticeSetId").IsUnique();
         builder.HasIndex(x => new { x.Status, x.LastActivityAt, x.PracticeSetId });
 
@@ -46,7 +50,7 @@ public sealed class ToeicAttemptConfiguration : IEntityTypeConfiguration<ToeicAt
 
         // One in-progress attempt per learner and test, mirroring ActivePracticeSetId.
         builder.Property<Guid?>("ActiveTestId").HasColumnType("char(36)")
-            .HasComputedColumnSql("CASE WHEN `Status` = 'InProgress' THEN `TestId` ELSE NULL END", stored: true);
+            .HasComputedColumnSql("CASE WHEN `Status` = 'InProgress' AND `AssignmentId` IS NULL THEN `TestId` ELSE NULL END", stored: true);
         builder.HasIndex("UserId", "ActiveTestId").IsUnique();
 
         // History (newest first) and the auto-submit scan of timed attempts.

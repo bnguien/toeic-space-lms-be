@@ -20,19 +20,27 @@ public sealed class EnrollmentConflictPreviewService(ClassroomDbContext db, IStu
             x.Status != ClassStatus.Deleted, ct) ?? throw ClassRuleException.NotFound();
         if (!classroom.CanManageEnrollments()) throw ClassRuleException.InvalidState();
         var students = await db.Students.AsNoTracking().Where(x => studentIds.Contains(x.StudentId)).ToListAsync(ct);
-        if (students.Count != studentIds.Count)
-            throw new ClassRuleException("student_not_synchronized", "Student data is not synchronized yet. Retry later.", 503);
-        if (students.Any(x => !x.IsEligible || !x.IsVerified ||
-            !string.Equals(x.Role, "User", StringComparison.OrdinalIgnoreCase) ||
-            !string.Equals(x.Status, "Active", StringComparison.OrdinalIgnoreCase)))
-            throw new ClassRuleException("ineligible_student", "Only active verified students may enroll.");
-        if (await db.ClassEnrollments.AnyAsync(x => x.ClassId == classId && studentIds.Contains(x.StudentId) &&
-                x.Status == EnrollmentStatus.Active && x.WithdrawnAt == null, ct))
-            throw new ClassRuleException("already_enrolled", "Student is already enrolled in this class.", 409);
+        var eligible = students.Where(x => x.IsEligible && x.Role == "User" &&
+            (x.Status == "PendingActivation" || x.Status == "Active" && x.IsVerified))
+            .Select(x => x.StudentId).ToArray();
+        var enrolled = await db.ClassEnrollments.AsNoTracking().Where(x => x.ClassId == classId &&
+            studentIds.Contains(x.StudentId) && x.Status == EnrollmentStatus.Active && x.WithdrawnAt == null)
+            .Select(x => x.StudentId).ToListAsync(ct);
+        if (studentIds.Count == 1)
+        {
+            if (students.Count == 0)
+                throw new ClassRuleException("student_not_synchronized", "Student data is not synchronized yet. Retry later.", 503);
+            if (eligible.Length == 0)
+                throw new ClassRuleException("ineligible_student", "Selected account is ineligible for enrollment.");
+            if (enrolled.Count > 0)
+                throw new ClassRuleException("already_enrolled", "Student is already enrolled in this class.", 409);
+        }
+        // Bulk enrollment reports invalid rows individually. Preview conflicts for the rows that may succeed.
+        var candidates = eligible.Except(enrolled).ToArray();
         var now = clock.GetUtcNow().UtcDateTime;
         var sessions = await db.ClassSessions.AsNoTracking().Where(x => x.ClassId == classId &&
                 x.Status != SessionStatus.Cancelled && x.EndAt > now)
             .Select(x => new StudentConflictSession(x.Id, x.ClassId, x.StartAt, x.EndAt)).ToListAsync(ct);
-        return await conflicts.PreviewAsync(sessions, studentIds, details, ct);
+        return await conflicts.PreviewAsync(sessions, candidates, details, ct);
     }
 }

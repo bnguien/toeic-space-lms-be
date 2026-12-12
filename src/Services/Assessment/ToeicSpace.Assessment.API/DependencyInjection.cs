@@ -1,3 +1,4 @@
+using ToeicSpace.Assessment.Infrastructure.Services.Attempts;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authorization;
@@ -28,6 +29,9 @@ public static class DependencyInjection
         services.AddEndpointsApiExplorer();
         services.AddHttpContextAccessor();
         services.AddScoped<ICurrentUserService, CurrentUserService>();
+        services.AddHttpClient<IAssignmentWorkPolicyReader, ClassroomAssignmentWorkPolicyReader>(
+                client => client.Timeout = TimeSpan.FromSeconds(3))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 
         services.AddControllers()
             .AddJsonOptions(options =>
@@ -79,6 +83,7 @@ public static class DependencyInjection
             .AddPolicy(AuthorizationPolicies.ContentManager, policy => policy
                 .RequireAuthenticatedUser()
                 .RequireRole(AuthorizationPolicies.ContentManagerRoles))
+            .AddPolicy(AuthorizationPolicies.AttemptsOwn, policy => policy.RequireAuthenticatedUser().RequireRole("User"))
             .AddPolicy(AuthorizationPolicies.AnalyticsReader, policy => policy
                 .RequireAuthenticatedUser()
                 .RequireRole(AuthorizationPolicies.AnalyticsReaderRoles));

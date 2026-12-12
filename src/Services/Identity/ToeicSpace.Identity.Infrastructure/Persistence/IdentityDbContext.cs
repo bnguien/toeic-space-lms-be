@@ -75,7 +75,7 @@ public class IdentityDbContext : DbContext, IIdentityDbContext
                 var activity = (previous, user.Status) switch
                 {
                     (UserStatus.Suspended, UserStatus.Active) => LmsActivity.AccountUnlocked,
-                    (UserStatus.Inactive, UserStatus.Active) => LmsActivity.AccountActivated,
+                    (UserStatus.Inactive or UserStatus.PendingActivation, UserStatus.Active) => LmsActivity.AccountActivated,
                     (_, UserStatus.Suspended) when previous != user.Status => LmsActivity.AccountSuspended,
                     _ => (LmsActivity?)null
                 };
@@ -95,7 +95,8 @@ public class IdentityDbContext : DbContext, IIdentityDbContext
                 user.Id, user.FullName, user.Email, user.Role.ToString(),
                 deleted ? "Deleted" : user.Status.ToString(),
                 !deleted && user.EmailVerifiedAt is not null,
-                !deleted && user.Role == UserRole.User && user.Status == UserStatus.Active && user.EmailVerifiedAt is not null,
+                !deleted && user.Role == UserRole.User && (user.Status == UserStatus.PendingActivation ||
+                    user.Status == UserStatus.Active && user.EmailVerifiedAt is not null),
                 user.Version));
         }
     }

@@ -1,3 +1,4 @@
+using ToeicSpace.Content.API.Security;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -42,7 +43,7 @@ public sealed class GrammarCommentsController(ISender sender) : ControllerBase
         sender.Send(new GetCommentRepliesQuery(id, ViewerId), ct);
 
     [HttpPost]
-    [Authorize]
+    [Authorize(Policy = AuthorizationPolicies.LearningUse)]
     [EnableRateLimiting(GrammarRateLimits.Comment)]
     public async Task<IActionResult> Create([FromBody] CreateCommentRequest request, CancellationToken ct)
     {
@@ -56,12 +57,12 @@ public sealed class GrammarCommentsController(ISender sender) : ControllerBase
     }
 
     [HttpDelete("{id:long}")]
-    [Authorize]
+    [Authorize(Policy = AuthorizationPolicies.LearningUse)]
     public Task<CommentDeleteDto> Delete(long id, CancellationToken ct) =>
         sender.Send(new DeleteCommentCommand(id, LearnerId, User.IsInRole("Admin")), ct);
 
     [HttpPost("{id:long}/like")]
-    [Authorize]
+    [Authorize(Policy = AuthorizationPolicies.LearningUse)]
     public Task<CommentLikeDto> Like(long id, [FromBody] LikeRequest request, CancellationToken ct) =>
         sender.Send(new LikeCommentCommand(request.Liked) { CommentId = id, LearnerId = LearnerId }, ct);
 }
