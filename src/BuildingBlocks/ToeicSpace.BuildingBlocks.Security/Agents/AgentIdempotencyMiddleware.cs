@@ -35,7 +35,8 @@ public sealed class AgentIdempotencyOptions
 /// for <see cref="AgentIdempotencyOptions.Ttl"/> and replayed for a repeated request with the same key, so a retried
 /// assistant call never creates a second assignment, post or session.
 /// <list type="bullet">
-/// <item>Scope: teacher (sub) + method + route template + key. Other tokens and requests without the header are
+/// <item>Scope: teacher (sub) + method + route template + concrete path + key, so the same key on another class is a
+/// new request (it must not replay the first class's response). Other tokens and requests without the header are
 /// untouched.</item>
 /// <item>Same key with a different body: 422 <c>idempotency_key_reused</c>. Same key while the first call is still
 /// running: 409 <c>idempotency_in_progress</c>.</item>
@@ -92,8 +93,9 @@ public sealed partial class AgentIdempotencyMiddleware(
 
         var template = (http.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? request.Path.Value ?? "";
         var subject = http.User.FindFirst(AccessTokenDefaults.SubjectClaim)?.Value ?? "";
+        var path = (request.Path.Value ?? "").TrimEnd('/').ToLowerInvariant();
         var cacheKey = "agent-idem:" + Convert.ToHexString(SHA256.HashData(
-            Encoding.UTF8.GetBytes($"{subject}\n{request.Method.ToUpperInvariant()}\n{template}\n{key}")));
+            Encoding.UTF8.GetBytes($"{subject}\n{request.Method.ToUpperInvariant()}\n{template}\n{path}\n{key}")));
 
         var stored = await ReadAsync(cacheKey, http.RequestAborted);
         if (stored is not null)
