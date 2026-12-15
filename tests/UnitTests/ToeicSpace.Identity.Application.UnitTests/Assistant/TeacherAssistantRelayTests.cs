@@ -139,6 +139,97 @@ public sealed class TeacherAssistantRelayTests
         body.RootElement.GetProperty("decision").GetString().Should().Be(decision);
     }
 
+    [Fact]
+    public async Task Decide_forwards_edits_and_skip_as_they_are()
+    {
+        await using var context = await IdentityTestContext.CreateAsync();
+        var teacher = await context.AddUserAsync("teacher@example.org", UserRole.Teacher);
+        await using var host = await IdentityApiHost.StartAsync(context);
+        const string json = """
+            {"decision":"approve","edits":{"a1":{"dueAt":"2026-12-19T21:00:00+07:00","maxAttempts":2},
+             "a3":{"message":"Em ơi,\nnộp bài nhé"}},"skip":["a4"]}
+            """;
+
+        var response = await host.Client.SendAsync(host.Request(HttpMethod.Post, $"{Base}/approvals/ap-7/decide",
+            Bearer(context, teacher), new StringContent(json, Encoding.UTF8, "application/json")));
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var body = JsonDocument.Parse(host.Agents.Last.Body!);
+        var root = body.RootElement;
+        root.GetProperty("decision").GetString().Should().Be("approve");
+        root.GetProperty("approved").GetBoolean().Should().BeTrue();
+        var edits = root.GetProperty("edits");
+        edits.GetProperty("a1").GetProperty("dueAt").GetString().Should().Be("2026-12-19T21:00:00+07:00");
+        edits.GetProperty("a1").GetProperty("maxAttempts").GetInt32().Should().Be(2);
+        edits.GetProperty("a3").GetProperty("message").GetString().Should().Be("Em ơi,\nnộp bài nhé");
+        root.GetProperty("skip").EnumerateArray().Select(x => x.GetString()).Should().Equal("a4");
+    }
+
+    [Fact]
+    public async Task Decide_without_edits_sends_the_old_shape()
+    {
+        await using var context = await IdentityTestContext.CreateAsync();
+        var teacher = await context.AddUserAsync("teacher@example.org", UserRole.Teacher);
+        await using var host = await IdentityApiHost.StartAsync(context);
+
+        await host.Client.SendAsync(host.Request(HttpMethod.Post, $"{Base}/approvals/ap-7/decide",
+            Bearer(context, teacher), JsonContent.Create(new { decision = "approve" })));
+
+        using var body = JsonDocument.Parse(host.Agents.Last.Body!);
+        body.RootElement.EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo(["approved", "decision"]);
+    }
+
+    public static TheoryData<string> OversizedDecides()
+    {
+        var text = new string('x', TeacherDecideRequest.MaxTextLength + 1);
+        var many = string.Join(",", Enumerable.Range(1, TeacherDecideRequest.MaxActions + 1).Select(i => $"\"a{i}\":{{\"note\":\"x\"}}"));
+        var skips = string.Join(",", Enumerable.Range(1, TeacherDecideRequest.MaxActions + 1).Select(i => $"\"a{i}\""));
+        var bulky = string.Join(",", Enumerable.Range(1, 10).Select(i => $"\"a{i}\":{{\"message\":\"{new string('y', 3900)}\"}}"));
+        return new TheoryData<string>
+        {
+            "{\"decision\":\"approve\",\"edits\":{\"a1\":{\"message\":\"" + text + "\"}}}",
+            "{\"decision\":\"approve\",\"edits\":{" + many + "}}",
+            "{\"decision\":\"approve\",\"skip\":[" + skips + "]}",
+            "{\"decision\":\"approve\",\"edits\":{" + bulky + "}}",
+            """{"decision":"approve","edits":{"a1":{"dueAt":{"nested":1}}}}""",
+            """{"decision":"approve","edits":{"a1":{"tags":["x"]}}}""",
+            """{"decision":"approve","edits":{"../a1":{"note":"x"}}}""",
+            """{"decision":"approve","edits":{"a1":{"bad key":"x"}}}""",
+            """{"decision":"approve","skip":["a 1"]}"""
+        };
+    }
+
+    [Theory]
+    [MemberData(nameof(OversizedDecides))]
+    public async Task Decide_refuses_oversized_or_malformed_edits_with_400(string json)
+    {
+        await using var context = await IdentityTestContext.CreateAsync();
+        var teacher = await context.AddUserAsync("teacher@example.org", UserRole.Teacher);
+        await using var host = await IdentityApiHost.StartAsync(context);
+
+        var response = await host.Client.SendAsync(host.Request(HttpMethod.Post, $"{Base}/approvals/ap-7/decide",
+            Bearer(context, teacher), new StringContent(json, Encoding.UTF8, "application/json")));
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        host.Agents.Requests.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Decide_relays_the_assistants_422_and_409_unchanged()
+    {
+        await using var context = await IdentityTestContext.CreateAsync();
+        var teacher = await context.AddUserAsync("teacher@example.org", UserRole.Teacher);
+        await using var host = await IdentityApiHost.StartAsync(context);
+        host.Agents.Status = HttpStatusCode.UnprocessableEntity;
+        host.Agents.Response = """{"code":"edit_rejected","message":"«Số lần làm» phải từ 1 đến 10."}""";
+
+        var response = await host.Client.SendAsync(host.Request(HttpMethod.Post, $"{Base}/approvals/ap-7/decide",
+            Bearer(context, teacher), JsonContent.Create(new { decision = "approve", edits = new { a1 = new { maxAttempts = 11 } } })));
+
+        response.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        (await response.Content.ReadAsStringAsync()).Should().Be(host.Agents.Response);
+    }
+
     [Theory]
     [InlineData("""{"decision":"maybe"}""")]
     [InlineData("""{}""")]
