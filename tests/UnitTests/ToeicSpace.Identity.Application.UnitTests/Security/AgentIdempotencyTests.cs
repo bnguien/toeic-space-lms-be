@@ -91,6 +91,25 @@ public sealed class AgentIdempotencyTests
     }
 
     [Fact]
+    public async Task The_same_key_on_another_class_is_a_new_request_not_a_replay()
+    {
+        await using var context = await IdentityTestContext.CreateAsync();
+        await using var host = await Host.StartAsync(context);
+        var token = ActToken(context, Teacher);
+        var otherClass = $"/api/v1/classes/{Guid.NewGuid()}/assignments";
+
+        var first = await host.PostAsync(CreatePath, token, "key-0000001", new { title = "A" });
+        var other = await host.PostAsync(otherClass, token, "key-0000001", new { title = "A" });
+        var again = await host.PostAsync(CreatePath.ToUpperInvariant().Replace("/API/V1/CLASSES/", "/api/v1/classes/") + "/",
+            token, "key-0000001", new { title = "A" });
+
+        host.Executions.Should().Be(2);
+        other.Headers.Contains(AgentIdempotencyMiddleware.ReplayedHeader).Should().BeFalse();
+        (await other.Content.ReadAsStringAsync()).Should().NotBe(await first.Content.ReadAsStringAsync());
+        again.Headers.GetValues(AgentIdempotencyMiddleware.ReplayedHeader).Should().ContainSingle("true");
+    }
+
+    [Fact]
     public async Task Ordinary_teacher_tokens_are_not_deduplicated()
     {
         await using var context = await IdentityTestContext.CreateAsync();
