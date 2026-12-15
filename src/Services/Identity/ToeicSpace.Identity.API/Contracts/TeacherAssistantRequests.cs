@@ -8,10 +8,17 @@ namespace ToeicSpace.Identity.API.Contracts;
 /// </summary>
 public sealed record TeacherAskRequest(
     [Required, StringLength(TeacherAskRequest.MaxTextLength, MinimumLength = 1)] string Text,
-    TeacherAssistantPageContext? Context = null)
+    TeacherAssistantPageContext? Context = null,
+    [MaxLength(TeacherAskRequest.MaxHistoryTurns)] IReadOnlyList<TeacherChatTurn>? History = null)
 {
     public const int MaxTextLength = 2000;
+
+    /// <summary>Earlier turns of this teacher's own widget conversation (data for the assistant, never orders).</summary>
+    public const int MaxHistoryTurns = 12;
 }
+
+/// <summary>One earlier turn the widget shows: <c>user</c> or <c>assistant</c> and its text (trimmed to 400 characters).</summary>
+public sealed record TeacherChatTurn(string? Role = null, string? Text = null);
 
 /// <summary>The page context the teacher widget derives from the current route.</summary>
 public sealed record TeacherAssistantPageContext(
