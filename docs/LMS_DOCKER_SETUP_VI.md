@@ -43,6 +43,7 @@ Cổng MySQL trong `.env` là cổng trên máy host. Các API và migration tro
 | Xác thực email, gửi lại OTP và đặt lại mật khẩu | `SMTP_SERVER`, `SMTP_PORT`, `SMTP_SENDER_EMAIL`, `SMTP_PASSWORD`, `SMTP_SENDER_NAME`, `SMTP_SUPPORT_EMAIL`. Identity dùng địa chỉ gửi để đăng nhập SMTP. Dùng cổng STARTTLS của nhà cung cấp, thường là 587. |
 | Upload avatar và nội dung | `R2_ENDPOINT`, `R2_ACCESS_KEY`, `R2_SECRET_KEY`, `R2_BUCKET_NAME`. Dùng bucket và tài khoản thử nghiệm. |
 | Google Meet | `GOOGLE_MEET_CLIENT_ID`, `GOOGLE_MEET_CLIENT_SECRET`, `GOOGLE_MEET_REDIRECT_URI`, `GOOGLE_MEET_ENCRYPTION_KEY`. URI callback phải khớp với cấu hình OAuth. Giữ khóa mã hóa nếu cần đọc lại thông tin kết nối đã lưu. |
+| Tin nhắn giáo viên – học viên (mã hóa nội dung) | `MESSAGING_ENCRYPTION_ACTIVE_KEY_ID`, `MESSAGING_ENCRYPTION_KEYS` (dạng `id=base64,id2=base64`, mỗi khóa 32 byte: `openssl rand -base64 32`). Bắt buộc ngoài Development. Để trống ở Development thì dùng khóa dev-only công khai. Khi xoay khóa, giữ khóa cũ trong danh sách để đọc được tin nhắn cũ. |
 | Kích hoạt tài khoản | Email chứa mật khẩu tạm. `ACTIVATION_LIFETIME_HOURS` mặc định 24. Cấu hình SMTP và địa chỉ hỗ trợ của trung tâm. |
 
 Compose đọc `.env` khi truyền `--env-file .env`. Container chỉ nhận các biến được khai báo cho service đó trong `docker-compose.yml`. Biến đã export trong terminal được ưu tiên hơn giá trị cùng tên trong file. Khi thêm một biến mới theo quy ước hiện tại, thêm mapping vào đúng service trong Compose.
