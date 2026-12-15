@@ -11,7 +11,7 @@ using Xunit;
 namespace ToeicSpace.Classroom.Tests;
 
 /// <summary>
-/// The teacher assistant's write allowlist (W1–W13; W15 lives in Assessment) (AgentAccess:ActAllowlist in Classroom's appsettings.json) names real
+/// The teacher assistant's write allowlist (W1–W14; W15 lives in Assessment) (AgentAccess:ActAllowlist in Classroom's appsettings.json) names real
 /// Classroom endpoints exactly as the shared JWT validation sees them (method + route template), every one of them is
 /// open to the Teacher role, and none is a DELETE.
 /// </summary>
@@ -34,12 +34,25 @@ public sealed class AgentActAllowlistTests
         "POST api/v1/class-sessions/{id:guid}/complete"                                               // W13
     ];
 
+    /// <summary>
+    /// W14 send_message (MessagingController, branch feat/teacher-student-messaging). Configured ahead of the merge:
+    /// checked against the endpoints as soon as the controller is part of this assembly.
+    /// </summary>
+    private static readonly string[] Messaging =
+    [
+        "POST api/v1/messaging/conversations",                                                        // W14 get-or-create
+        "POST api/v1/messaging/conversations/{conversationId:guid}/messages"                          // W14 send
+    ];
+
+    private static bool MessagingShipped =>
+        typeof(ClassAssignmentsController).Assembly.GetType("ToeicSpace.Classroom.API.Controllers.MessagingController") is not null;
+
     [Fact]
-    public void Configured_allowlist_is_W1_to_W13()
+    public void Configured_allowlist_is_W1_to_W14()
     {
         var allowlist = AgentActAllowlist.FromConfiguration(LoadConfiguration());
 
-        Assert.Equal(Expected.OrderBy(x => x), allowlist.Entries.OrderBy(x => x));
+        Assert.Equal(Expected.Concat(Messaging).OrderBy(x => x), allowlist.Entries.OrderBy(x => x));
         Assert.DoesNotContain(allowlist.Entries, entry => entry.StartsWith("DELETE", StringComparison.Ordinal));
     }
 
@@ -60,7 +73,7 @@ public sealed class AgentActAllowlistTests
             .ToList();
         var allowlist = AgentActAllowlist.FromConfiguration(LoadConfiguration());
 
-        foreach (var entry in Expected)
+        foreach (var entry in MessagingShipped ? Expected.Concat(Messaging) : Expected)
         {
             var matches = endpoints.Where(x => string.Equals(x.Key, entry, StringComparison.OrdinalIgnoreCase)).ToList();
             Assert.True(matches.Count == 1, $"{entry} matched {matches.Count} endpoints");

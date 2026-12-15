@@ -80,9 +80,12 @@ cũng áp dụng mà không phải sửa `Program.cs`.
 | W11 | Huỷ buổi học | `POST api/v1/class-sessions/{id:guid}/cancel` |
 | W12 | Tạo tài liệu (dạng link, file phải tải lên qua UI trước) | `POST api/v1/classes/{classId:guid}/materials` |
 | W13 | Hoàn thành buổi học | `POST api/v1/class-sessions/{id:guid}/complete` |
+| W14 | Mở (hoặc lấy) cuộc trò chuyện | `POST api/v1/messaging/conversations` |
+| W14 | Gửi tin nhắn riêng | `POST api/v1/messaging/conversations/{conversationId:guid}/messages` |
 | W15 | Tạo bộ luyện tập (Assessment) | `POST api/v1/practice-sets` |
 
-W1–W13 ở Classroom, W15 ở Assessment. W14 (nhắn tin) chờ tính năng nhắn tin. API tải file
+W1–W14 ở Classroom, W15 ở Assessment. Hai mục W14 thuộc MessagingController của nhánh
+`feat/teacher-student-messaging`: đã có trong cấu hình, test chỉ đối chiếu endpoint khi controller đã được merge. API tải file
 (`.../materials/uploads`) và điểm danh hàng loạt (`PUT .../attendance`) không nằm trong allowlist.
 
 Các service khác không có cấu hình này nên từ chối mọi thao tác ghi bằng agent.act. Test `AgentActAllowlistTests`
