@@ -31,5 +31,18 @@ public static class AccessTokenDefaults
     /// </summary>
     public const string AgentReadScope = "agent.read";
 
+    /// <summary>
+    /// Scope of delegated tokens the AI assistant obtains on behalf of a teacher. The token is the teacher (sub, role
+    /// Teacher), so the usual policies and class-access checks apply; on top of that every service accepts it on
+    /// GET / HEAD and on the writes listed in <c>AgentAccess:ActAllowlist</c> only. DELETE is never allowed.
+    /// </summary>
+    public const string AgentActScope = "agent.act";
+
+    /// <summary>
+    /// RFC 8693 actor claim. On agent.act tokens it is the JSON object <c>{ "sub": &lt;agent subject&gt; }</c>; on
+    /// agent.read tokens it is the audit string from X-On-Behalf-Of.
+    /// </summary>
+    public const string ActorClaim = "act";
+
     public static readonly TimeSpan ClockSkew = TimeSpan.FromSeconds(30);
 }
