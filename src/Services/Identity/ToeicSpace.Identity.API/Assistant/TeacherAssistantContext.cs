@@ -47,6 +47,27 @@ public static partial class TeacherAssistantContext
         => new { lane = Lane, lms = Sanitize(context) };
 
     /// <summary>The message text without surrounding whitespace and control characters (newlines and tabs kept).</summary>
+    public const int HistoryTurns = 6;
+    public const int HistoryTurnChars = 400;
+
+    /// <summary>
+    /// The widget's last turns as SeasonedAgents' <c>history</c>: at most 6, role <c>user</c> or <c>assistant</c>,
+    /// control characters removed, each cut to 400 characters, empty ones dropped. The teacher's own conversation
+    /// only: the relay never reads history from anywhere else.
+    /// </summary>
+    public static IReadOnlyList<object> History(IReadOnlyList<TeacherChatTurn>? turns)
+        => (turns ?? [])
+            .Where(t => t.Role is "user" or "assistant")
+            .Select(t => (Role: t.Role!, Text: CleanText(t.Text ?? string.Empty)))
+            .Where(t => t.Text.Length > 0)
+            .TakeLast(HistoryTurns)
+            .Select(t => (object)new
+            {
+                role = t.Role,
+                text = t.Text.Length > HistoryTurnChars ? t.Text[..HistoryTurnChars] : t.Text
+            })
+            .ToList();
+
     public static string CleanText(string text)
         => new string(text.Where(c => !char.IsControl(c) || c is '\n' or '\t').ToArray()).Trim();
 

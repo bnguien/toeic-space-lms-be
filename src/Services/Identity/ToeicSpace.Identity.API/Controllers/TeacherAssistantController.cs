@@ -72,6 +72,7 @@ public sealed partial class TeacherAssistantController : ControllerBase
             {
                 text,
                 context = TeacherAssistantContext.Build(request.Context),
+                history = TeacherAssistantContext.History(request.History),
                 render = RenderBlocks
             },
             ct);
