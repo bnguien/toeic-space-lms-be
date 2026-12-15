@@ -149,6 +149,13 @@ public static class DependencyInjection
             }
 
             client.Timeout = TimeSpan.FromSeconds(30);
+        })
+        // SeasonedAgents (uvicorn) closes idle keep-alive connections after 5 s. Reusing one it has just closed fails
+        // as "response ended prematurely" (seen on a decide POST), so drop pooled connections well before that.
+        .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+        {
+            PooledConnectionIdleTimeout = TimeSpan.FromSeconds(2),
+            PooledConnectionLifetime = TimeSpan.FromMinutes(5),
         });
     }
 
