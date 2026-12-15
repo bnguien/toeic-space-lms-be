@@ -33,8 +33,9 @@ public sealed class SeasonedAgentsOptions
     public string? ClientKey { get; init; }
 
     /// <summary>
-    /// SeasonedAgents path the teacher assistant posts messages to (relative to <see cref="BaseUrl"/>). Defaults to the
-    /// shared reception door; set it when SeasonedAgents exposes a dedicated teacher door.
+    /// Prefix of SeasonedAgents' teacher door, relative to <see cref="BaseUrl"/>: the relay calls
+    /// <c>{prefix}messages</c>, <c>{prefix}tasks/{id}</c>, <c>{prefix}approvals</c> and
+    /// <c>{prefix}approvals/{id}/decide</c>. A teacher may only use that door on the SeasonedAgents side.
     /// </summary>
-    public string TeacherMessagesPath { get; init; } = "conversations/messages";
+    public string TeacherPathPrefix { get; init; } = "teacher/";
 }

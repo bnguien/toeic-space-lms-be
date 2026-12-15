@@ -118,7 +118,7 @@ W4 dùng ClassPostsController, hiện chỉ bật trong Development và Testing.
 | Service | Khóa |
 |---|---|
 | Identity | `AgentAccess:KeySha256`, `AgentAccess:SubjectId`, `AgentAccess:TokenLifetime`, `AgentAccess:ActTokenLifetime` |
-| Identity | `SeasonedAgents:BaseUrl`, `SeasonedAgents:ClientKey`, `SeasonedAgents:TeacherMessagesPath` (mặc định `conversations/messages`) |
+| Identity | `SeasonedAgents:BaseUrl`, `SeasonedAgents:ClientKey`, `SeasonedAgents:TeacherPathPrefix` (mặc định `teacher/`) |
 | Mọi service validate token | `AgentAccess:ActAllowlist` (mảng `"METHOD template"`), `AgentAccess:IdempotencyTtl` |
 | FE | `VITE_TEACHER_ASSISTANT` (`true` để hiện widget) |
 
@@ -127,7 +127,7 @@ Giá trị thật để trong user-secrets hoặc biến môi trường, không 
 ## Phía SA cần có
 
 - Khóa tích hợp của org `ORG-TOEIC` với role giới hạn cho phép acting role `teacher`.
-- Door nhận tin nhắn chấp nhận `context.lane = "teacher"`. Nếu SA dùng đường dẫn riêng thì đặt `SeasonedAgents:TeacherMessagesPath`.
+- SA mở cửa riêng cho giáo viên: `POST teacher/messages`, `GET teacher/tasks/{id}`, `GET teacher/approvals`, `POST teacher/approvals/{id}/decide` (đổi tiền tố bằng `SeasonedAgents:TeacherPathPrefix`).
 - `GET tasks/{id}`, `GET approvals`, `POST approvals/{id}/decide` lọc theo `X-Hv-Acting-User`.
 - McpHub giữ khóa agent trong vault (LMS chỉ lưu SHA-256), xin token với `X-On-Behalf-Role: teacher` cho mỗi lần chạy tool.
 

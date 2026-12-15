@@ -83,7 +83,7 @@ public sealed class TeacherAssistantRelayTests
 
         var sent = host.Agents.Last;
         sent.Method.Should().Be(HttpMethod.Post);
-        sent.Uri.AbsolutePath.Should().Be("/api/conversations/messages");
+        sent.Uri.AbsolutePath.Should().Be("/api/teacher/messages");
         sent.Headers["X-Hv-Client-Key"].Should().Be(IdentityApiHost.ClientKey);
         sent.Headers["X-Hv-Acting-Role"].Should().Be("teacher");
         sent.Headers["X-Hv-Acting-User"].Should().Be(teacher.Id.ToString());
@@ -108,12 +108,12 @@ public sealed class TeacherAssistantRelayTests
 
         (await host.Client.SendAsync(host.Request(HttpMethod.Get, $"{Base}/tasks/t-42", token)))
             .StatusCode.Should().Be(HttpStatusCode.OK);
-        host.Agents.Last.Uri.AbsolutePath.Should().Be("/api/tasks/t-42");
+        host.Agents.Last.Uri.AbsolutePath.Should().Be("/api/teacher/tasks/t-42");
         host.Agents.Last.Headers["X-Hv-Acting-User"].Should().Be(teacher.Id.ToString());
 
         (await host.Client.SendAsync(host.Request(HttpMethod.Get, $"{Base}/approvals", token)))
             .StatusCode.Should().Be(HttpStatusCode.OK);
-        host.Agents.Last.Uri.AbsolutePath.Should().Be("/api/approvals");
+        host.Agents.Last.Uri.AbsolutePath.Should().Be("/api/teacher/approvals");
         host.Agents.Last.Headers["X-Hv-Acting-Role"].Should().Be("teacher");
 
         (await host.Client.SendAsync(host.Request(HttpMethod.Get, $"{Base}/tasks/..%2Fagents", token)))
@@ -133,7 +133,7 @@ public sealed class TeacherAssistantRelayTests
             Bearer(context, teacher), JsonContent.Create(new { decision })));
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        host.Agents.Last.Uri.AbsolutePath.Should().Be("/api/approvals/ap-7/decide");
+        host.Agents.Last.Uri.AbsolutePath.Should().Be("/api/teacher/approvals/ap-7/decide");
         using var body = JsonDocument.Parse(host.Agents.Last.Body!);
         body.RootElement.GetProperty("approved").GetBoolean().Should().Be(approved);
         body.RootElement.GetProperty("decision").GetString().Should().Be(decision);
