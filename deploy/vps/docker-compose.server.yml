@@ -1,0 +1,181 @@
+# TOEICSpace LMS: production overrides for the VPS (applied after docker-compose.yml + docker-compose.production.yml).
+#
+#   - Images come from GHCR (ghcr.io/bnguien/toeic-space-lms-be-<svc>:<tag>); the `build:` blocks of the base file
+#     stay as a fallback (deploy.sh runs `compose build` when a pull fails and LMS_BUILD_FALLBACK=1).
+#   - Nothing is published on a public interface. Docker-published ports bypass UFW, so the only published
+#     ports are the gateway and the RabbitMQ UI, both bound to 127.0.0.1. Host nginx is the only internet-facing process.
+#   - Memory limits sized for a 5.8 GB VPS shared with the drivebackup stack.
+#   - Bounded json-file logs, restart: unless-stopped.
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-mysql: &mysql
+  restart: unless-stopped
+  logging: *logging
+  command: ["mysqld", "--innodb-buffer-pool-size=96M"]
+
+services:
+  messagebroker:
+    restart: unless-stopped
+    logging: *logging
+    # Management UI for SSH tunnels only: ssh -L 15672:127.0.0.1:15672 root@<vps>
+    ports: !override
+      - "127.0.0.1:15672:15672"
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 320M }
+        reservations: { memory: 128M }
+
+  redis:
+    restart: unless-stopped
+    logging: *logging
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "96mb", "--maxmemory-policy", "noeviction"]
+    deploy:
+      resources:
+        limits: { cpus: "0.3", memory: 128M }
+        reservations: { memory: 32M }
+
+  identity-db:
+    <<: *mysql
+    volumes:
+      - identity_db_data:/var/lib/mysql
+      - /opt/toeicspace-lms/mysql/lms.cnf:/etc/mysql/conf.d/zz-lms.cnf:ro
+    deploy:
+      resources:
+        limits: { cpus: "0.6", memory: 448M }
+        reservations: { memory: 192M }
+
+  classroom-db:
+    <<: *mysql
+    volumes:
+      - classroom_db_data:/var/lib/mysql
+      - /opt/toeicspace-lms/mysql/lms.cnf:/etc/mysql/conf.d/zz-lms.cnf:ro
+    deploy:
+      resources:
+        limits: { cpus: "0.6", memory: 448M }
+        reservations: { memory: 192M }
+
+  assessment-db:
+    <<: *mysql
+    command: ["mysqld", "--innodb-buffer-pool-size=128M"]
+    volumes:
+      - assessment_db_data:/var/lib/mysql
+      - /opt/toeicspace-lms/mysql/lms.cnf:/etc/mysql/conf.d/zz-lms.cnf:ro
+    deploy:
+      resources:
+        limits: { cpus: "0.6", memory: 512M }
+        reservations: { memory: 192M }
+
+  content-db:
+    <<: *mysql
+    volumes:
+      - content_db_data:/var/lib/mysql
+      - /opt/toeicspace-lms/mysql/lms.cnf:/etc/mysql/conf.d/zz-lms.cnf:ro
+    deploy:
+      resources:
+        limits: { cpus: "0.6", memory: 448M }
+        reservations: { memory: 192M }
+
+  notification-db:
+    <<: *mysql
+    command: ["mysqld", "--innodb-buffer-pool-size=48M"]
+    volumes:
+      - notification_db_data:/var/lib/mysql
+      - /opt/toeicspace-lms/mysql/lms.cnf:/etc/mysql/conf.d/zz-lms.cnf:ro
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 384M }
+        reservations: { memory: 128M }
+
+  identity-api:
+    image: ${LMS_IMAGE_REGISTRY:-ghcr.io/bnguien/toeic-space-lms-be}-identity-api:${LMS_IMAGE_TAG:-main}
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      DOTNET_gcServer: "0"
+      # Temporary plain-HTTP phase: a cookie without the __Secure- prefix, whose Secure flag host nginx strips
+      # (see /etc/nginx/snippets/toeicspace-lms-http-phase.conf). Set back to __Secure-ts_rt once HTTPS is on.
+      RefreshCookie__Name: ${REFRESH_COOKIE_NAME:-__Secure-ts_rt}
+      # AI teacher assistant (SeasonedAgents). Inert on main; read by the integration/teacher-ai branch.
+      AgentAccess__KeySha256: ${AGENT_ACCESS_KEY_SHA256:-}
+      AgentAccess__SubjectId: ${AGENT_ACCESS_SUBJECT_ID:-00000000-0000-0000-0000-000000000000}
+      SeasonedAgents__BaseUrl: ${SEASONED_AGENTS_BASE_URL:-}
+      SeasonedAgents__ClientKey: ${SEASONED_AGENTS_CLIENT_KEY:-}
+      SeasonedAgents__TeacherClientKey: ${SEASONED_AGENTS_TEACHER_CLIENT_KEY:-}
+    deploy:
+      resources:
+        limits: { cpus: "0.75", memory: 320M }
+        reservations: { memory: 128M }
+
+  classroom-api:
+    image: ${LMS_IMAGE_REGISTRY:-ghcr.io/bnguien/toeic-space-lms-be}-classroom-api:${LMS_IMAGE_TAG:-main}
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      DOTNET_gcServer: "0"
+      ForwardedHeaders__KnownNetworks__0: ${TRUSTED_PROXY_NETWORK}
+    deploy:
+      resources:
+        limits: { cpus: "0.75", memory: 512M }
+        reservations: { memory: 160M }
+
+  assessment-api:
+    image: ${LMS_IMAGE_REGISTRY:-ghcr.io/bnguien/toeic-space-lms-be}-assessment-api:${LMS_IMAGE_TAG:-main}
+    restart: unless-stopped
+    logging: *logging
+    deploy:
+      resources:
+        limits: { cpus: "0.75", memory: 384M }
+        reservations: { memory: 128M }
+
+  content-api:
+    image: ${LMS_IMAGE_REGISTRY:-ghcr.io/bnguien/toeic-space-lms-be}-content-api:${LMS_IMAGE_TAG:-main}
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      DOTNET_gcServer: "0"
+    deploy:
+      resources:
+        limits: { cpus: "0.75", memory: 384M }
+        reservations: { memory: 128M }
+
+  notification-api:
+    image: ${LMS_IMAGE_REGISTRY:-ghcr.io/bnguien/toeic-space-lms-be}-notification-api:${LMS_IMAGE_TAG:-main}
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      DOTNET_gcServer: "0"
+      ForwardedHeaders__KnownNetworks__0: ${TRUSTED_PROXY_NETWORK}
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 320M }
+        reservations: { memory: 128M }
+
+  notification-api-b:
+    image: ${LMS_IMAGE_REGISTRY:-ghcr.io/bnguien/toeic-space-lms-be}-notification-api:${LMS_IMAGE_TAG:-main}
+    restart: unless-stopped
+    logging: *logging
+
+  api-gateway:
+    image: ${LMS_IMAGE_REGISTRY:-ghcr.io/bnguien/toeic-space-lms-be}-api-gateway:${LMS_IMAGE_TAG:-main}
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      Logging__LogLevel__Yarp.ReverseProxy: Warning
+    # Host nginx proxies to this; never publish it on 0.0.0.0.
+    ports: !override
+      - "127.0.0.1:${API_GATEWAY_PORT:-15050}:8080"
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 192M }
+        reservations: { memory: 64M }
+
+  migrations:
+    logging: *logging
+    deploy:
+      resources:
+        limits: { memory: 1536M }
