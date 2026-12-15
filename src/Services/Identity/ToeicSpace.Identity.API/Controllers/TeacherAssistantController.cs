@@ -119,7 +119,7 @@ public sealed partial class TeacherAssistantController : ControllerBase
 
     private async Task<IActionResult> ForwardAsync(HttpMethod method, string path, object? body, CancellationToken ct)
     {
-        if (!_agents.Enabled)
+        if (!_agents.TeacherEnabled)
         {
             return NotConfigured();
         }

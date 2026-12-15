@@ -27,6 +27,15 @@ public sealed class SeasonedAgentsClient(HttpClient http, SeasonedAgentsOptions 
 
     public bool Enabled => !string.IsNullOrWhiteSpace(options.ClientKey) && http.BaseAddress is not null;
 
+    /// <summary>The teacher lane is configured: a teacher key (or the shared key) and a base URL.</summary>
+    public bool TeacherEnabled => !string.IsNullOrWhiteSpace(KeyFor(ActingRoles.Teacher)) && http.BaseAddress is not null;
+
+    /// <summary>The integration key sent for an acting role: teachers use the teacher key when one is configured.</summary>
+    private string? KeyFor(string role)
+        => role == ActingRoles.Teacher && !string.IsNullOrWhiteSpace(options.TeacherClientKey)
+            ? options.TeacherClientKey
+            : options.ClientKey;
+
     /// <summary>The admin "Ask AI" panel: acting role <c>admin</c>.</summary>
     public Task<AssistantReply> SendAsync(
         HttpMethod method, string path, object? body, ActingAdmin admin, CancellationToken cancellationToken)
@@ -36,7 +45,7 @@ public sealed class SeasonedAgentsClient(HttpClient http, SeasonedAgentsOptions 
         HttpMethod method, string path, object? body, ActingUser actor, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(method, path.TrimStart('/'));
-        request.Headers.TryAddWithoutValidation("X-Hv-Client-Key", options.ClientKey);
+        request.Headers.TryAddWithoutValidation("X-Hv-Client-Key", KeyFor(actor.Role));
         request.Headers.TryAddWithoutValidation("X-Hv-Acting-User", actor.Id);
         request.Headers.TryAddWithoutValidation("X-Hv-Acting-Email", actor.Email);
         request.Headers.TryAddWithoutValidation("X-Hv-Acting-Role", actor.Role);
