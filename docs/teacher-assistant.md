@@ -130,3 +130,14 @@ Giá trị thật để trong user-secrets hoặc biến môi trường, không 
 - Door nhận tin nhắn chấp nhận `context.lane = "teacher"`. Nếu SA dùng đường dẫn riêng thì đặt `SeasonedAgents:TeacherMessagesPath`.
 - `GET tasks/{id}`, `GET approvals`, `POST approvals/{id}/decide` lọc theo `X-Hv-Acting-User`.
 - McpHub giữ khóa agent trong vault (LMS chỉ lưu SHA-256), xin token với `X-On-Behalf-Role: teacher` cho mỗi lần chạy tool.
+
+## Khối `[[changes:]]` (SA gắn vào câu trả lời sau mỗi thao tác ghi đã thực hiện)
+
+```
+[[changes:{"changes":[{"entity":"assignment","action":"created","id":"<guid>","classId":"<guid>","link":"/teacher/classes?class=<guid>&view=assignments"}]}]]
+```
+
+- `entity`: `assignment`, `assignment_status`, `post`, `submission_grade`, `feedback`, `attendance`, `meeting`, `gradebook_publication`, `session`, `material`, `message`, `practice_set`.
+- `action`: `created`, `updated`, `published`, `cancelled`, `completed`, `sent`.
+- `link` chỉ nhận đường dẫn `/teacher/...` (link khác bị bỏ). Nên gửi `classId` để FE chỉ làm mới dữ liệu của lớp đó.
+- FE không hiện khối này dưới dạng chữ. FE hiện danh sách "Đã thực hiện", làm mới ngay các trang đang mở (react-query và sự kiện `teacherDataChanged`), và chỉ hiện nút "Mở" khi `link` không phải trang giáo viên đang xem. FE không tự chuyển trang.
