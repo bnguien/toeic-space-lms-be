@@ -148,6 +148,16 @@ services:
       ForwardedHeaders__KnownNetworks__0: ${TRUSTED_PROXY_NETWORK}
       BootstrapAdmin__Email: ${BOOTSTRAP_ADMIN_EMAIL}
       BootstrapAdmin__Password: ${BOOTSTRAP_ADMIN_PASSWORD}
+
+      # AI assistant (SeasonedAgents, docs/teacher-assistant.md). Empty = off: /agent/token answers 404 and the
+      # assistant endpoints answer 503. SeasonedAgents on the host: http://host.docker.internal:8010/
+      AgentAccess__KeySha256: ${AGENT_ACCESS_KEY_SHA256:-}
+      AgentAccess__SubjectId: ${AGENT_ACCESS_SUBJECT_ID:-00000000-0000-0000-0000-000000000000}
+      SeasonedAgents__BaseUrl: ${SEASONED_AGENTS_BASE_URL:-}
+      SeasonedAgents__ClientKey: ${SEASONED_AGENTS_CLIENT_KEY:-}
+      SeasonedAgents__TeacherClientKey: ${SEASONED_AGENTS_TEACHER_CLIENT_KEY:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       identity-db:
         condition: service_healthy

@@ -218,6 +218,32 @@ public sealed class TeacherAssistantRelayTests
     }
 
     [Fact]
+    public async Task Teacher_calls_use_the_teacher_key_and_admin_calls_keep_the_admin_key()
+    {
+        var handler = new FakeSeasonedAgents();
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://sa.test/") };
+        var client = new SeasonedAgentsClient(http, new SeasonedAgentsOptions { ClientKey = "admin-k", TeacherClientKey = "teacher-k" });
+
+        await client.SendAsync(HttpMethod.Get, "teacher/approvals", null, new ActingUser("t-1", "t@example.org", ActingRoles.Teacher), CancellationToken.None);
+        handler.Last.Headers["X-Hv-Client-Key"].Should().Be("teacher-k");
+
+        await client.SendAsync(HttpMethod.Get, "approvals", null, new ActingAdmin("admin-1", "a@example.org"), CancellationToken.None);
+        handler.Last.Headers["X-Hv-Client-Key"].Should().Be("admin-k");
+    }
+
+    [Fact]
+    public void Teacher_lane_is_enabled_by_the_teacher_key_alone()
+    {
+        using var http = new HttpClient(new FakeSeasonedAgents()) { BaseAddress = new Uri("http://sa.test/") };
+
+        var teacherOnly = new SeasonedAgentsClient(http, new SeasonedAgentsOptions { TeacherClientKey = "teacher-k" });
+        teacherOnly.TeacherEnabled.Should().BeTrue();
+        teacherOnly.Enabled.Should().BeFalse();
+
+        new SeasonedAgentsClient(http, new SeasonedAgentsOptions()).TeacherEnabled.Should().BeFalse();
+    }
+
+    [Fact]
     public void Context_sanitizer_keeps_only_known_keys_and_valid_ids()
     {
         var classId = Guid.NewGuid();
