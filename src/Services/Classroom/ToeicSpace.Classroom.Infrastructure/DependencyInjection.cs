@@ -22,6 +22,7 @@ using ToeicSpace.BuildingBlocks.Storage.Extensions;
 using ToeicSpace.Classroom.Infrastructure.Services.StudentWorkspace;
 using ToeicSpace.Classroom.Infrastructure.Services.Gradebook;
 using ToeicSpace.Classroom.Infrastructure.Services.Assessment;
+using ToeicSpace.Classroom.Infrastructure.Security;
 using Hangfire;
 using Hangfire.MySql;
 
@@ -38,6 +39,8 @@ public static class DependencyInjection
         services.AddScoped<IClassRepository, ClassRepository>();
         services.AddScoped<IFacilityRepository, FacilityRepository>();
         services.AddScoped<IPostRepository, PostRepository>();
+        services.AddMessageEncryption(config);
+        services.AddScoped<IMessagingRepository, MessagingRepository>();
         services.AddScoped<IClassroomMaterialRepository, ClassroomMaterialRepository>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<ITeacherReadRepository, TeacherReadRepository>();

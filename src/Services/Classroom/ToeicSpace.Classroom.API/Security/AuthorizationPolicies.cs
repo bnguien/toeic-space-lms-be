@@ -26,6 +26,9 @@ public static class AuthorizationPolicies
     public const string GradebookManage = "classroom.gradebook.manage";
     public const string LearningReadOwn = "classroom.learning.read.own";
     public const string MaterialManage = "classroom.material.manage";
+
+    /// <summary>1-to-1 teacher/student messaging. Pair rules are enforced per request by MessagingAccess.</summary>
+    public const string MessagingAccess = "classroom.messaging.access";
     public const string PostAccess = "classroom.posts.access";
     public const string MaterialRead = "classroom.material.read";
     public const string ScheduleManage = "classroom.schedule.manage";
@@ -52,6 +55,7 @@ public static class AuthorizationPolicies
             .AddPolicy(AuthorizationPolicies.GradebookManage, policy => policy.RequireAuthenticatedUser().RequireRole("Admin", "Teacher"))
             .AddPolicy(AuthorizationPolicies.LearningReadOwn, policy => policy.RequireAuthenticatedUser().RequireRole("User"))
             .AddPolicy(AuthorizationPolicies.MaterialManage, policy => policy.RequireAuthenticatedUser().RequireRole("Admin", "Teacher"))
+            .AddPolicy(AuthorizationPolicies.MessagingAccess, policy => policy.RequireAuthenticatedUser().RequireRole("Teacher", "User"))
             .AddPolicy(AuthorizationPolicies.PostAccess, policy => policy.RequireAuthenticatedUser().RequireRole("Admin", "Teacher", "User"))
             .AddPolicy(AuthorizationPolicies.MaterialRead, policy => policy.RequireAuthenticatedUser().RequireRole("Admin", "Teacher", "User"))
             .AddPolicy(AuthorizationPolicies.ScheduleManage, policy => policy.RequireAuthenticatedUser().RequireRole("Admin"))

@@ -21,6 +21,7 @@ public static class DependencyInjection
         services.AddScoped<ClassRestorationService>();
         services.AddScoped<ClassAccessService>();
         services.AddScoped<PostAccess>();
+        services.AddScoped<MessagingAccess>();
         return services;
     }
 }

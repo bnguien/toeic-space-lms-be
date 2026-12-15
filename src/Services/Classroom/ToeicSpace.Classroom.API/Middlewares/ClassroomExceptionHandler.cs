@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
+using ToeicSpace.Classroom.API.Security;
 using ToeicSpace.Classroom.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
 using MySqlConnector;
@@ -29,13 +30,15 @@ public sealed class ClassroomExceptionHandler(ILogger<ClassroomExceptionHandler>
             Title = status switch
             {
                 400 => "Bad Request", 401 => "Unauthorized", 403 => "Forbidden", 404 => "Not Found",
-                409 => "Conflict", 503 => "Service Unavailable", _ => "Internal Server Error"
+                409 => "Conflict", 429 => "Too Many Requests", 503 => "Service Unavailable", _ => "Internal Server Error"
             },
             Detail = message, Instance = context.Request.Path
         };
         problem.Extensions["code"] = code;
         if (error is ClassRuleException { Errors: { } errors }) problem.Extensions["errors"] = errors;
         context.Response.StatusCode = status;
+        if (error is ClassRuleException { StatusCode: 429 } limited && limited.Data[MessagingRateLimiter.RetryAfterKey] is int retry)
+            context.Response.Headers.RetryAfter = retry.ToString(System.Globalization.CultureInfo.InvariantCulture);
         context.Response.ContentType = "application/problem+json";
         await context.Response.WriteAsJsonAsync(problem, ct);
         return true;

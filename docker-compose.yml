@@ -476,6 +476,10 @@ services:
       GoogleMeet__RedirectUri: ${GOOGLE_MEET_REDIRECT_URI}
       GoogleMeet__SuccessRedirectUri: ${GOOGLE_MEET_SUCCESS_REDIRECT_URI:-}
       GoogleMeet__EncryptionKey: ${GOOGLE_MEET_ENCRYPTION_KEY}
+      # Message encryption at rest. Unset values fall back to the public dev-only key of appsettings.Development.json,
+      # which exists only in Development; any other environment then fails to start until real keys are set.
+      Messaging__Encryption__ActiveKeyId: ${MESSAGING_ENCRYPTION_ACTIVE_KEY_ID:-dev-only}
+      Messaging__Encryption__KeyRing: ${MESSAGING_ENCRYPTION_KEYS:-}
     depends_on:
       classroom-db:
         condition: service_healthy

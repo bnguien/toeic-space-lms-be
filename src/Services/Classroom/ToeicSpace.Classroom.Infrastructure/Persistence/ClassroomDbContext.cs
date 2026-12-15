@@ -52,6 +52,9 @@ public sealed class ClassroomDbContext(DbContextOptions<ClassroomDbContext> opti
     public DbSet<ClassPostReply> ClassPostReplies => Set<ClassPostReply>();
     public DbSet<ClassPostReaction> ClassPostReactions => Set<ClassPostReaction>();
     public DbSet<ClassPostAttachment> ClassPostAttachments => Set<ClassPostAttachment>();
+    public DbSet<Conversation> Conversations => Set<Conversation>();
+    public DbSet<ConversationParticipant> ConversationParticipants => Set<ConversationParticipant>();
+    public DbSet<Message> Messages => Set<Message>();
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         LmsOutboxMessage.Configure(modelBuilder);
