@@ -10,21 +10,27 @@ using ToeicSpace.BuildingBlocks.Security.Agents;
 namespace ToeicSpace.Assessment.Application.UnitTests.Security;
 
 /// <summary>
-/// Assessment's part of the teacher assistant allowlist (W15 create practice set) names a real endpoint, open to
-/// teachers, and contains no DELETE.
+/// Assessment's part of the teacher assistant allowlist names real endpoints, open to teachers, and contains no
+/// DELETE: W15 create practice set, plus the two calls Classroom makes downstream with the teacher's (delegated)
+/// token while serving W1 and the practice-pool read (pool: read-only POST; draws: the set a practice assignment uses).
 /// </summary>
 public sealed class AgentActAllowlistTests
 {
     private const string W15 = "POST api/v1/practice-sets";
+    private const string W1Pool = "POST api/v1/practice-sets/pool";
+    private const string W1Draw = "POST api/v1/practice-sets/draws";
 
     [Fact]
-    public void Configured_allowlist_is_W15_only()
+    public void Configured_allowlist_is_W15_and_the_W1_downstream_calls()
     {
-        AgentActAllowlist.FromConfiguration(LoadConfiguration()).Entries.Should().BeEquivalentTo([W15]);
+        AgentActAllowlist.FromConfiguration(LoadConfiguration()).Entries.Should().BeEquivalentTo([W15, W1Pool, W1Draw]);
     }
 
-    [Fact]
-    public void W15_matches_exactly_one_endpoint_open_to_teachers()
+    [Theory]
+    [InlineData(W15)]
+    [InlineData(W1Pool)]
+    [InlineData(W1Draw)]
+    public void Entry_matches_exactly_one_endpoint_open_to_teachers(string entry)
     {
         var builder = WebApplication.CreateBuilder();
         builder.Services.AddControllers().AddApplicationPart(typeof(PracticeSetsController).Assembly);
@@ -34,7 +40,7 @@ public sealed class AgentActAllowlistTests
         var matches = ((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints)
             .OfType<RouteEndpoint>()
             .Where(endpoint => (endpoint.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? [])
-                .Any(method => string.Equals($"{method} {endpoint.RoutePattern.RawText}", W15, StringComparison.OrdinalIgnoreCase)))
+                .Any(method => string.Equals($"{method} {endpoint.RoutePattern.RawText}", entry, StringComparison.OrdinalIgnoreCase)))
             .ToList();
 
         matches.Should().ContainSingle();

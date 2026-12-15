@@ -83,8 +83,9 @@ cũng áp dụng mà không phải sửa `Program.cs`.
 | W14 | Mở (hoặc lấy) cuộc trò chuyện | `POST api/v1/messaging/conversations` |
 | W14 | Gửi tin nhắn riêng | `POST api/v1/messaging/conversations/{conversationId:guid}/messages` |
 | W15 | Tạo bộ luyện tập (Assessment) | `POST api/v1/practice-sets` |
+| W1↓ | Classroom gọi xuống Assessment bằng chính token giáo viên khi tạo bài luyện tập (W1) và khi đọc `practice-pool` | `POST api/v1/practice-sets/pool` (chỉ đọc), `POST api/v1/practice-sets/draws` |
 
-W1–W14 ở Classroom, W15 ở Assessment. Hai mục W14 thuộc MessagingController của nhánh
+W1–W14 ở Classroom, W15 và hai mục W1↓ ở Assessment (thiếu W1↓ thì giao bài luyện tập bằng trợ lý trả 403 `downstream_authorization`). Hai mục W14 thuộc MessagingController của nhánh
 `feat/teacher-student-messaging`: đã có trong cấu hình, test chỉ đối chiếu endpoint khi controller đã được merge. API tải file
 (`.../materials/uploads`) và điểm danh hàng loạt (`PUT .../attendance`) không nằm trong allowlist.
 
