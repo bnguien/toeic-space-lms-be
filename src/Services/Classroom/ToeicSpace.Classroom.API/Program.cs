@@ -1,3 +1,4 @@
+using ToeicSpace.BuildingBlocks.Security.Agents;
 using ToeicSpace.Classroom.API.Hubs;
 using System.Text.Json.Serialization;
 using Hangfire;
@@ -90,6 +91,7 @@ app.MapClassroomHub();
 app.MapMessagingHub();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseAgentIdempotency();
 app.MapControllers();
 app.Run();
 

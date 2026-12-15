@@ -1,3 +1,4 @@
+using ToeicSpace.BuildingBlocks.Security.Agents;
 using ToeicSpace.Assessment.Infrastructure.Services.Attempts;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
@@ -64,6 +65,7 @@ public static class DependencyInjection
         app.UseAuthentication();
         app.UseAuthorization();
         app.UseRateLimiter();
+        app.UseAgentIdempotency();
         app.UseMiddleware<ContentAccessAuditMiddleware>();
 
         return app;
