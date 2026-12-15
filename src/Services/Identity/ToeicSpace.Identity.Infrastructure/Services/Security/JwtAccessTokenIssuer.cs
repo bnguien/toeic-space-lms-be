@@ -18,7 +18,10 @@ public sealed class JwtAccessTokenIssuer : IAccessTokenIssuer, IDisposable
     /// <summary>
     /// Claim of assistant tokens naming who the assistant acts for (from X-On-Behalf-Of). Audit only.
     /// </summary>
-    public const string ActorClaim = "act";
+    public const string ActorClaim = AccessTokenDefaults.ActorClaim;
+
+    /// <summary>Upper bound of delegated teacher tokens (scope agent.act).</summary>
+    public static readonly TimeSpan MaxDelegatedLifetime = TimeSpan.FromMinutes(5);
 
     private readonly JwtOptions _options;
     private readonly ECDsa _signingKey;
@@ -102,6 +105,40 @@ public sealed class JwtAccessTokenIssuer : IAccessTokenIssuer, IDisposable
             TokenType = AccessTokenDefaults.TokenType,
             SigningCredentials = _signingCredentials,
             Claims = claims
+        });
+
+        return new IssuedAccessToken(token, expiresAt);
+    }
+
+    public IssuedAccessToken IssueForTeacherDelegate(
+        Guid teacherId, Guid agentSubjectId, DateTimeOffset issuedAt, TimeSpan lifetime)
+    {
+        if (lifetime <= TimeSpan.Zero || lifetime > MaxDelegatedLifetime)
+        {
+            lifetime = MaxDelegatedLifetime;
+        }
+
+        var expiresAt = issuedAt.Add(lifetime);
+        var token = _tokenHandler.CreateToken(new SecurityTokenDescriptor
+        {
+            Issuer = _options.Issuer,
+            Audience = _options.Audience,
+            IssuedAt = issuedAt.UtcDateTime,
+            NotBefore = issuedAt.UtcDateTime,
+            Expires = expiresAt.UtcDateTime,
+            TokenType = AccessTokenDefaults.TokenType,
+            SigningCredentials = _signingCredentials,
+            Claims = new Dictionary<string, object>
+            {
+                [AccessTokenDefaults.SubjectClaim] = teacherId.ToString(),
+                [AccessTokenDefaults.RoleClaim] = UserRole.Teacher.ToString(),
+                [AccessTokenDefaults.ScopeClaim] = AccessTokenDefaults.AgentActScope,
+                [ActorClaim] = new Dictionary<string, object>
+                {
+                    [AccessTokenDefaults.SubjectClaim] = agentSubjectId.ToString()
+                },
+                [JwtRegisteredClaimNames.Jti] = Guid.NewGuid().ToString("N")
+            }
         });
 
         return new IssuedAccessToken(token, expiresAt);

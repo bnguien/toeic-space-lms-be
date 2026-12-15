@@ -15,4 +15,13 @@ public interface IAccessTokenIssuer
     /// it never changes the role or scope of the token. Null leaves the claim out.
     /// </param>
     IssuedAccessToken IssueForAgent(Guid subjectId, DateTimeOffset issuedAt, TimeSpan lifetime, string? actor = null);
+
+    /// <summary>
+    /// Delegated token the AI assistant uses on behalf of a teacher: <c>sub</c> = the teacher, role Teacher,
+    /// scope agent.act, <c>act = { sub: agentSubjectId }</c>, lifetime at most 5 minutes. Services accept it on reads
+    /// and on the writes of <c>AgentAccess:ActAllowlist</c>, with the teacher's own permissions.
+    /// The caller must have checked that the teacher exists, is active and has role Teacher.
+    /// </summary>
+    IssuedAccessToken IssueForTeacherDelegate(
+        Guid teacherId, Guid agentSubjectId, DateTimeOffset issuedAt, TimeSpan lifetime);
 }

@@ -13,5 +13,11 @@ public static class AuthorizationPolicies
 
     public const string AccountSelf = "identity.account.self";
     public const string AssistantUse = "identity.assistant.use";
+
+    /// <summary>
+    /// The teacher assistant widget: a signed-in Teacher with a normal session token. Assistant tokens (any
+    /// <c>scope</c>, e.g. a delegated agent.act token) are refused, so the assistant cannot drive its own relay.
+    /// </summary>
+    public const string TeacherAssistantUse = "identity.assistant.teacher";
     public const string UsersManage = "identity.users.manage";
 }
