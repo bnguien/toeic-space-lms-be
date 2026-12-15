@@ -67,7 +67,7 @@ public sealed partial class TeacherAssistantController : ControllerBase
 
         return ForwardAsync(
             HttpMethod.Post,
-            _options.TeacherMessagesPath,
+            TeacherPath("messages"),
             new
             {
                 text,
@@ -81,13 +81,13 @@ public sealed partial class TeacherAssistantController : ControllerBase
     [HttpGet("tasks/{taskId}")]
     public Task<IActionResult> GetTask(string taskId, CancellationToken ct)
         => SafeId().IsMatch(taskId)
-            ? ForwardAsync(HttpMethod.Get, $"tasks/{taskId}", null, ct)
+            ? ForwardAsync(HttpMethod.Get, TeacherPath($"tasks/{taskId}"), null, ct)
             : Task.FromResult<IActionResult>(BadRequest());
 
     /// <summary>This teacher's pending confirmations.</summary>
     [HttpGet("approvals")]
     public Task<IActionResult> GetApprovals(CancellationToken ct)
-        => ForwardAsync(HttpMethod.Get, "approvals", null, ct);
+        => ForwardAsync(HttpMethod.Get, TeacherPath("approvals"), null, ct);
 
     /// <summary>Approves or rejects one of this teacher's pending confirmations.</summary>
     [HttpPost("approvals/{approvalId}/decide")]
@@ -101,9 +101,20 @@ public sealed partial class TeacherAssistantController : ControllerBase
         var approved = request.Decision == "approve";
         return ForwardAsync(
             HttpMethod.Post,
-            $"approvals/{approvalId}/decide",
+            TeacherPath($"approvals/{approvalId}/decide"),
             new { approved, decision = approved ? "approve" : "reject" },
             ct);
+    }
+
+    private string TeacherPath(string path)
+    {
+        var prefix = (_options.TeacherPathPrefix ?? string.Empty).Trim().TrimStart('/');
+        if (prefix.Length > 0 && !prefix.EndsWith('/'))
+        {
+            prefix += "/";
+        }
+
+        return prefix + path;
     }
 
     private async Task<IActionResult> ForwardAsync(HttpMethod method, string path, object? body, CancellationToken ct)
