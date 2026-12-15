@@ -170,6 +170,17 @@ public static class DependencyInjection
                         AutoReplenishment = true
                     }));
 
+            options.AddPolicy(RateLimitPolicies.AgentToken, httpContext =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    $"agent-token:{GetClientIp(httpContext)}",
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = RateLimitPolicies.AgentTokenPermitsPerMinute,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0,
+                        AutoReplenishment = true
+                    }));
+
             options.AddPolicy(RateLimitPolicies.Assistant, httpContext =>
                 RateLimitPartition.GetFixedWindowLimiter(
                     httpContext.User.FindFirst(AccessTokenDefaults.SubjectClaim)?.Value ?? GetClientIp(httpContext),

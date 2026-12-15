@@ -65,7 +65,7 @@ public sealed class AgentController : ControllerBase
     /// <response code="404">Assistant access is not configured.</response>
     [HttpPost("token")]
     [AllowAnonymous]
-    [EnableRateLimiting(RateLimitPolicies.Credentials)]
+    [EnableRateLimiting(RateLimitPolicies.AgentToken)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]

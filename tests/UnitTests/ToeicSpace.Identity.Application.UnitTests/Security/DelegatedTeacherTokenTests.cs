@@ -142,6 +142,24 @@ public sealed class DelegatedTeacherTokenTests
         (issued.ExpiresAt - issuedAt).Should().Be(TimeSpan.FromMinutes(5));
     }
 
+    [Fact]
+    public async Task One_assistant_host_can_mint_tokens_for_many_teachers_a_minute()
+    {
+        await using var context = await IdentityTestContext.CreateAsync();
+        var teachers = new List<string>();
+        for (var i = 0; i < 25; i++)
+        {
+            teachers.Add((await context.AddUserAsync($"teacher{i}@example.org", UserRole.Teacher)).Id.ToString());
+        }
+
+        await using var host = await IdentityApiHost.StartAsync(context);
+
+        foreach (var teacher in teachers)
+        {
+            (await host.Client.SendAsync(TokenRequest(teacher, "teacher"))).StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+    }
+
     private static HttpRequestMessage TokenRequest(string? onBehalfOf, string? role, string key = IdentityApiHost.AgentKey)
     {
         var request = new HttpRequestMessage(HttpMethod.Post, TokenPath);

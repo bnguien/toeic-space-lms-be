@@ -31,6 +31,8 @@ SA McpHub ──Bearer agent.act──▶ Gateway → Classroom/Assessment/... (
 
 - Policy `identity.assistant.teacher`: role **Teacher**, token thường. Token có claim `scope` (token agent) bị từ chối.
 - Rate limit `assistant-teacher`: 90 request/phút cho mỗi giáo viên. Admin vẫn dùng `assistant` 120/phút.
+- `POST /api/v1/agent/token` (SA đổi token cho từng giáo viên, token sống tối đa 5 phút): policy riêng `agent-token`
+  300/phút/IP, không còn dùng chung giới hạn đăng nhập 5/phút (trước đây chỉ 5 giáo viên/phút lấy được token).
 - Gateway: mọi lệnh của SA đi từ cùng một máy nên giới hạn 300/phút/IP sẽ bị mọi giáo viên dùng chung. Request mang
   token agent.act **đã xác minh chữ ký** (Jwt:PublicKey, issuer, audience, hạn) được tính theo `sub` (giáo viên):
   `GATEWAY_AGENT_PERMIT_PER_TEACHER` (120/phút), cộng chặn tổng `GATEWAY_AGENT_PERMIT_PER_ADDRESS` (3000/phút/địa chỉ).
