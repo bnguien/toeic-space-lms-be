@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -90,8 +91,14 @@ public sealed partial class TeacherAssistantController : ControllerBase
     public Task<IActionResult> GetApprovals(CancellationToken ct)
         => ForwardAsync(HttpMethod.Get, TeacherPath("approvals"), null, ct);
 
-    /// <summary>Approves or rejects one of this teacher's pending confirmations.</summary>
+    /// <summary>
+    /// Approves or rejects one of this teacher's pending confirmations. An approve may carry the card's
+    /// <c>edits</c> and <c>skip</c>; they are forwarded as they are (SeasonedAgents validates each edit against the
+    /// card and answers 422 / 409 itself). The relay only caps their size: body 32 KB, 50 actions, 4000 characters per
+    /// text value, plain values only; anything over is a 400 and nothing is forwarded.
+    /// </summary>
     [HttpPost("approvals/{approvalId}/decide")]
+    [RequestSizeLimit(2 * TeacherDecideRequest.MaxBodyBytes)]
     public Task<IActionResult> Decide(string approvalId, [FromBody] TeacherDecideRequest request, CancellationToken ct)
     {
         if (!SafeId().IsMatch(approvalId))
@@ -99,12 +106,85 @@ public sealed partial class TeacherAssistantController : ControllerBase
             return Task.FromResult<IActionResult>(BadRequest());
         }
 
+        var problem = DecideProblem(request, Request.ContentLength);
+        if (problem is not null)
+        {
+            return Task.FromResult<IActionResult>(ValidationProblem(new ValidationProblemDetails(
+                new Dictionary<string, string[]> { [problem.Value.Field] = [problem.Value.Message] })));
+        }
+
         var approved = request.Decision == "approve";
-        return ForwardAsync(
-            HttpMethod.Post,
-            TeacherPath($"approvals/{approvalId}/decide"),
-            new { approved, decision = approved ? "approve" : "reject" },
-            ct);
+        var body = new Dictionary<string, object?>
+        {
+            ["approved"] = approved,
+            ["decision"] = approved ? "approve" : "reject"
+        };
+        if (request.Edits is { Count: > 0 })
+        {
+            body["edits"] = request.Edits;
+        }
+
+        if (request.Skip is { Count: > 0 })
+        {
+            body["skip"] = request.Skip;
+        }
+
+        return ForwardAsync(HttpMethod.Post, TeacherPath($"approvals/{approvalId}/decide"), body, ct);
+    }
+
+    [GeneratedRegex("^[A-Za-z0-9_-]{1,40}$")]
+    private static partial Regex SafeKey();
+
+    /// <summary>Why a decide body is refused before it reaches SeasonedAgents, or null.</summary>
+    internal static (string Field, string Message)? DecideProblem(TeacherDecideRequest request, long? contentLength)
+    {
+        const string tooBig = "Yêu cầu quá lớn.";
+        if (contentLength > TeacherDecideRequest.MaxBodyBytes)
+        {
+            return ("body", tooBig);
+        }
+
+        var edits = request.Edits ?? [];
+        var skip = request.Skip ?? [];
+        if (edits.Count > TeacherDecideRequest.MaxActions || skip.Count > TeacherDecideRequest.MaxActions)
+        {
+            return ("edits", $"Tối đa {TeacherDecideRequest.MaxActions} thao tác.");
+        }
+
+        if (skip.Any(key => key is null || !SafeKey().IsMatch(key)))
+        {
+            return ("skip", "Mã thao tác không hợp lệ.");
+        }
+
+        foreach (var (action, fields) in edits)
+        {
+            if (!SafeKey().IsMatch(action) || fields is null || fields.Count > TeacherDecideRequest.MaxActions)
+            {
+                return ("edits", "Mã thao tác không hợp lệ.");
+            }
+
+            foreach (var (key, value) in fields)
+            {
+                if (!SafeKey().IsMatch(key))
+                {
+                    return ("edits", "Tên ô sửa không hợp lệ.");
+                }
+
+                switch (value.ValueKind)
+                {
+                    case JsonValueKind.String when value.GetString()!.Length > TeacherDecideRequest.MaxTextLength:
+                        return ("edits", $"Mỗi ô tối đa {TeacherDecideRequest.MaxTextLength} ký tự.");
+                    case JsonValueKind.String or JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False
+                        or JsonValueKind.Null:
+                        break;
+                    default:
+                        return ("edits", "Mỗi ô chỉ nhận chữ, số hoặc đúng/sai.");
+                }
+            }
+        }
+
+        var size = JsonSerializer.SerializeToUtf8Bytes(new { request.Decision, edits, skip }).Length;
+        return size > TeacherDecideRequest.MaxBodyBytes ? ("body", tooBig) : null;
     }
 
     private string TeacherPath(string path)
