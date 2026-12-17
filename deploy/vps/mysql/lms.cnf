@@ -1,0 +1,24 @@
+# TOEICSpace LMS: small-footprint MySQL 8.4 settings (5 instances share a 5.8 GB VPS).
+# innodb_buffer_pool_size is set per service on the mysqld command line (docker-compose.server.yml).
+[mysqld]
+performance_schema             = OFF
+skip-name-resolve
+max_connections                = 80
+innodb_log_buffer_size         = 8M
+innodb_redo_log_capacity       = 64M
+innodb_flush_log_at_trx_commit = 1
+innodb_io_capacity             = 400
+table_open_cache               = 400
+table_definition_cache         = 400
+thread_cache_size              = 8
+tmp_table_size                 = 16M
+max_heap_table_size            = 16M
+sort_buffer_size               = 1M
+join_buffer_size               = 1M
+read_buffer_size               = 256K
+read_rnd_buffer_size           = 512K
+key_buffer_size                = 8M
+skip-log-bin
+max_allowed_packet             = 64M
+character-set-server           = utf8mb4
+collation-server               = utf8mb4_0900_ai_ci
