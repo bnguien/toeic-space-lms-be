@@ -1,2 +1,4 @@
 # The Docker migration entrypoint must keep LF on Windows checkouts.
 scripts/docker-migrate.sh text eol=lf
+# VPS deploy files run on Linux (shipped with git archive): keep LF.
+deploy/vps/** text eol=lf

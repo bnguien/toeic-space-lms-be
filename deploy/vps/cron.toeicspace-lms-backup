@@ -1,0 +1,4 @@
+# /etc/cron.d/toeicspace-lms-backup: nightly logical backup of the TOEICSpace LMS databases (14-day retention).
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+15 3 * * * root /opt/toeicspace-lms/backup.sh >> /var/log/toeicspace-lms-backup.log 2>&1

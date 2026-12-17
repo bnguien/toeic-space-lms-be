@@ -78,6 +78,10 @@ public static class DependencyInjection
                 .Build())
             .AddPolicy(AuthorizationPolicies.AccountSelf, policy => policy.RequireAuthenticatedUser())
             .AddPolicy(AuthorizationPolicies.AssistantUse, policy => policy.RequireAuthenticatedUser().RequireRole("Admin"))
+            .AddPolicy(AuthorizationPolicies.TeacherAssistantUse, policy => policy
+                .RequireAuthenticatedUser()
+                .RequireRole("Teacher")
+                .RequireAssertion(context => !context.User.HasClaim(claim => claim.Type == AccessTokenDefaults.ScopeClaim)))
             .AddPolicy(AuthorizationPolicies.UsersManage, policy => policy.RequireAuthenticatedUser().RequireRole("Admin"))
             .AddPolicy(AuthorizationPolicies.AnalyticsReader, policy => policy
                 .RequireAuthenticatedUser()
@@ -145,6 +149,13 @@ public static class DependencyInjection
             }
 
             client.Timeout = TimeSpan.FromSeconds(30);
+        })
+        // SeasonedAgents (uvicorn) closes idle keep-alive connections after 5 s. Reusing one it has just closed fails
+        // as "response ended prematurely" (seen on a decide POST), so drop pooled connections well before that.
+        .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+        {
+            PooledConnectionIdleTimeout = TimeSpan.FromSeconds(2),
+            PooledConnectionLifetime = TimeSpan.FromMinutes(5),
         });
     }
 
@@ -166,12 +177,34 @@ public static class DependencyInjection
                         AutoReplenishment = true
                     }));
 
+            options.AddPolicy(RateLimitPolicies.AgentToken, httpContext =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    $"agent-token:{GetClientIp(httpContext)}",
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = RateLimitPolicies.AgentTokenPermitsPerMinute,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0,
+                        AutoReplenishment = true
+                    }));
+
             options.AddPolicy(RateLimitPolicies.Assistant, httpContext =>
                 RateLimitPartition.GetFixedWindowLimiter(
                     httpContext.User.FindFirst(AccessTokenDefaults.SubjectClaim)?.Value ?? GetClientIp(httpContext),
                     _ => new FixedWindowRateLimiterOptions
                     {
                         PermitLimit = 120,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0,
+                        AutoReplenishment = true
+                    }));
+
+            options.AddPolicy(RateLimitPolicies.TeacherAssistant, httpContext =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    httpContext.User.FindFirst(AccessTokenDefaults.SubjectClaim)?.Value ?? GetClientIp(httpContext),
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = RateLimitPolicies.TeacherAssistantPermitsPerMinute,
                         Window = TimeSpan.FromMinutes(1),
                         QueueLimit = 0,
                         AutoReplenishment = true

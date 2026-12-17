@@ -1,6 +1,7 @@
 using ToeicSpace.BuildingBlocks.Security.Http;
 using System.Threading.RateLimiting;
 using ToeicSpace.BuildingBlocks.Security.Extensions;
+using ToeicSpace.BuildingBlocks.Security.Agents;
 
 const string CsrfHeaderName = "X-CSRF-Protection";
 
@@ -68,6 +69,10 @@ builder.Services.AddCors(options =>
     });
 });
 
+// Assistant calls (verified agent.act tokens) all come from the SeasonedAgents host: limit them per teacher, with a
+// per-address backstop, instead of letting every teacher share that host's per-IP budget. Null = per-IP only.
+var agentTraffic = AgentTrafficPartition.FromConfiguration(builder.Configuration);
+
 // Edge limits per client IP. Services apply their own, finer limits behind this.
 builder.Services.AddRateLimiter(options =>
 {
@@ -75,14 +80,34 @@ builder.Services.AddRateLimiter(options =>
 
     options.GlobalLimiter = PartitionedRateLimiter.CreateChained(
         PartitionedRateLimiter.Create<HttpContext, string>(httpContext =>
-            RateLimitPartition.GetFixedWindowLimiter(
-                $"all:{httpContext.Connection.RemoteIpAddress}",
-                _ => new FixedWindowRateLimiterOptions
-                {
-                    PermitLimit = 300,
-                    Window = TimeSpan.FromMinutes(1),
-                    QueueLimit = 0
-                })),
+            httpContext.Items[AgentTrafficPartition.SubjectItem] is string teacher && agentTraffic is not null
+                ? RateLimitPartition.GetFixedWindowLimiter(
+                    $"agent:{teacher}",
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = agentTraffic.PermitPerTeacher,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0
+                    })
+                : RateLimitPartition.GetFixedWindowLimiter(
+                    $"all:{httpContext.Connection.RemoteIpAddress}",
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = 300,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0
+                    })),
+        PartitionedRateLimiter.Create<HttpContext, string>(httpContext =>
+            httpContext.Items.ContainsKey(AgentTrafficPartition.SubjectItem) && agentTraffic is not null
+                ? RateLimitPartition.GetFixedWindowLimiter(
+                    $"agent-address:{httpContext.Connection.RemoteIpAddress}",
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = agentTraffic.PermitPerAddress,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0
+                    })
+                : RateLimitPartition.GetNoLimiter("unlimited")),
         PartitionedRateLimiter.Create<HttpContext, string>(httpContext =>
             credentialEndpoints.Any(endpoint =>
                 httpContext.Request.Path.Equals(endpoint, StringComparison.OrdinalIgnoreCase))
@@ -142,6 +167,20 @@ app.UseSecurityHeaders(new SecurityHeadersOptions
 });
 
 app.UseCors();
+
+if (agentTraffic is not null)
+{
+    app.Use(async (context, next) =>
+    {
+        var teacher = await agentTraffic.DelegatedSubjectAsync(context.Request.Headers.Authorization.ToString());
+        if (teacher is not null)
+        {
+            context.Items[AgentTrafficPartition.SubjectItem] = teacher;
+        }
+
+        await next();
+    });
+}
 
 app.UseRateLimiter();
 

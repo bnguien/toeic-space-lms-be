@@ -1,3 +1,4 @@
+using ToeicSpace.BuildingBlocks.Security.Agents;
 using ToeicSpace.Classroom.API.Hubs;
 using System.Text.Json.Serialization;
 using Hangfire;
@@ -24,6 +25,8 @@ if (!seedClassroomDemo)
     builder.Services.AddTrustedForwardedHeaders(builder.Configuration);
     builder.Services.AddToeicSpaceJwtAuthentication(builder.Configuration);
     builder.AddClassroomHub();
+    builder.AddMessagingHub();
+    MessagingRateLimitAttribute.AddMessagingRateLimits(builder.Services, builder.Configuration);
     AuthorizationPolicies.Register(builder.Services);
     builder.Services.AddControllers(options =>
     {
@@ -85,8 +88,10 @@ app.UseSecurityHeaders();
 app.UseExceptionHandler();
 if (app.Environment.IsDevelopment()) { app.UseSwagger(); app.UseSwaggerUI(); }
 app.MapClassroomHub();
+app.MapMessagingHub();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseAgentIdempotency();
 app.MapControllers();
 app.Run();
 
