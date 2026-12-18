@@ -33,7 +33,7 @@ public sealed class RetainedAttemptMediaStore(IConfiguration config,
             throw new PracticeMediaException("storage_credentials_missing");
         return new(new BasicAWSCredentials(config["CloudflareR2:AccessKey"], config["CloudflareR2:SecretKey"]),
             new AmazonS3Config { ServiceURL = endpoint, ForcePathStyle = true,
-                Timeout = TimeSpan.FromSeconds(30), MaxErrorRetry = 1 });
+                Timeout = TransferDeadline, MaxErrorRetry = 1 });
     }
 
     public async Task<IReadOnlyDictionary<string, string>> PreserveAsync(IEnumerable<string> urls, CancellationToken ct)
@@ -55,12 +55,12 @@ public sealed class RetainedAttemptMediaStore(IConfiguration config,
             var bucket = Bucket;
             using var s3 = Client();
             await Parallel.ForEachAsync(sources, new ParallelOptions {
-                MaxDegreeOfParallelism = 16, CancellationToken = budget.Token
+                MaxDegreeOfParallelism = Parallelism, CancellationToken = budget.Token
             }, async (url, cancellationToken) =>
             {
                 // This deadline includes headers, body transfer, hashing and storage operations.
                 using var transfer = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                transfer.CancelAfter(TimeSpan.FromSeconds(30));
+                transfer.CancelAfter(TransferDeadline);
                 var token = transfer.Token;
                 var reference = AttemptMediaSourcePolicy.Reference(url);
                 try
@@ -206,9 +206,16 @@ public sealed class RetainedAttemptMediaStore(IConfiguration config,
 
     /// <summary>
     /// Total time allowed for one preparation. Small collections keep the original 75-second budget; a full test
-    /// (about 100–150 files, 16 in parallel) gets one extra second per file beyond 50, capped at 4 minutes.
-    /// Each transfer keeps its own 30-second deadline, so the request is always bounded.
+    /// (about 100–150 files, 8 in parallel) gets one extra second per file beyond 50, capped at 4 minutes.
+    /// Each transfer keeps its own deadline, and the whole preparation stays inside this budget.
     /// </summary>
+    /// <summary>
+    /// A full test moves about 100 MB of WAV/MP3. Eight transfers share the server's bandwidth with the R2 uploads,
+    /// so one 4 MB file can take well over 30 s on a cold start; 90 s per transfer still sits inside the budget.
+    /// </summary>
+    internal static readonly TimeSpan TransferDeadline = TimeSpan.FromSeconds(90);
+    internal const int Parallelism = 8;
+
     public static TimeSpan BudgetFor(int sourceCount)
         => TimeSpan.FromSeconds(Math.Clamp(75 + Math.Max(0, sourceCount - 50), 75, 240));
 
