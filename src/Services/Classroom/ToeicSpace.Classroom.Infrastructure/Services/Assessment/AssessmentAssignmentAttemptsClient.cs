@@ -16,6 +16,12 @@ public sealed class AssessmentAssignmentAttemptsClient(HttpClient http, Assessme
     private const string NotOpen = "assignment_not_open";
     private const string LimitReached = "assignment_attempt_limit_reached";
 
+    /// <summary>
+    /// Starting a test copies its images and audio to R2 first: Assessment allows up to 240 s for a full test,
+    /// and the web client waits 245 s. Usage reads keep the short catalog budget.
+    /// </summary>
+    internal static readonly TimeSpan StartBudget = TimeSpan.FromSeconds(245);
+
     public async Task<Guid> StartAsync(ClassAssignment assignment, Guid studentId, CancellationToken ct)
     {
         var response = await SendAsync<StartResponse>(HttpMethod.Post, $"{Path}/start", new
@@ -43,7 +49,7 @@ public sealed class AssessmentAssignmentAttemptsClient(HttpClient http, Assessme
         try
         {
             using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            budget.CancelAfter(AssessmentCatalogClient.RequestBudget);
+            budget.CancelAfter(start ? StartBudget : AssessmentCatalogClient.RequestBudget);
             using var response = await http.SendAsync(request, budget.Token);
             if (start && response.StatusCode == HttpStatusCode.NotFound)
                 throw new ClassRuleException("assignment_source_unavailable", "The assignment source is unavailable.", 409);
