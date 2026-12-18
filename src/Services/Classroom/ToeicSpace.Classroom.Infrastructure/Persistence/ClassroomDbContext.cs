@@ -21,7 +21,11 @@ public sealed class ClassroomDbContext(DbContextOptions<ClassroomDbContext> opti
     }
 
     public static bool PostsEnabled(IHostEnvironment? host) =>
-        host != null && (host.IsDevelopment() || host.IsEnvironment("Testing"));
+        host != null && (host.IsDevelopment() || host.IsEnvironment("Testing") || PostsFlag());
+
+    /// <summary>CLASSROOM_POSTS_ENABLED=true turns Posts on outside Development/Testing. Gateway and Notification read the same flag.</summary>
+    public static bool PostsFlag() =>
+        string.Equals(Environment.GetEnvironmentVariable("CLASSROOM_POSTS_ENABLED"), "true", StringComparison.OrdinalIgnoreCase);
 
     internal bool PublishPosts { get; set; } = PostsEnabled(environment);
 

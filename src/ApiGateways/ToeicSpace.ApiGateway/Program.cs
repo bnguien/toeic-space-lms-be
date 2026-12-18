@@ -33,7 +33,8 @@ if (builder.Configuration.GetValue<bool>("NotificationReplicaB"))
     builder.Configuration[cluster + "SessionAffinity:AffinityKeyName"] = "NotificationAffinity";
 }
 
-var classroomPreview = builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing");
+var classroomPreview = builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing")
+    || string.Equals(Environment.GetEnvironmentVariable("CLASSROOM_POSTS_ENABLED"), "true", StringComparison.OrdinalIgnoreCase);
 if (classroomPreview)
 {
     const string route = "ReverseProxy:Routes:classroom-hub:";
