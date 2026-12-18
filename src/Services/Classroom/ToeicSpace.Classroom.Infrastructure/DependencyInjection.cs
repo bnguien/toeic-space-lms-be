@@ -95,7 +95,7 @@ public static class DependencyInjection
         services.AddScoped<IClassAssignmentRepository, ClassAssignmentRepository>();
         services.AddScoped<IAssignmentWorkRepository, AssignmentWorkRepository>();
         services.AddHttpClient<IAssessmentAssignmentAttemptsClient, AssessmentAssignmentAttemptsClient>(
-                client => client.Timeout = AssessmentCatalogClient.RequestBudget)
+                client => client.Timeout = AssessmentAssignmentAttemptsClient.StartBudget)
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
             .AddHttpMessageHandler<AssessmentResilienceHandler>();
         services.AddScoped<ITeacherStatsReader, TeacherStatsReader>();

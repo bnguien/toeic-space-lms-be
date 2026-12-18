@@ -13,7 +13,8 @@ public sealed class LmsActivityConsumer(ISender sender, IHostEnvironment environ
         var command = Map(context.Message);
         // A preview outbox message may arrive after an environment change.
         if (context.Message.Activity is LmsActivity.ClassPostCreated or LmsActivity.ClassPostReplyCreated &&
-            !environment.IsDevelopment() && !environment.IsEnvironment("Testing"))
+            !environment.IsDevelopment() && !environment.IsEnvironment("Testing") &&
+            !string.Equals(Environment.GetEnvironmentVariable("CLASSROOM_POSTS_ENABLED"), "true", StringComparison.OrdinalIgnoreCase))
             command = command with { NavigationPath = null };
         return command.RecipientIds.Count == 0 ? Task.CompletedTask : sender.Send(command, context.CancellationToken);
     }

@@ -118,6 +118,7 @@ services:
     environment:
       DOTNET_gcServer: "0"
       ForwardedHeaders__KnownNetworks__0: ${TRUSTED_PROXY_NETWORK}
+      CLASSROOM_POSTS_ENABLED: ${CLASSROOM_POSTS_ENABLED:-false}
     deploy:
       resources:
         limits: { cpus: "0.75", memory: 512M }
@@ -150,6 +151,7 @@ services:
     environment:
       DOTNET_gcServer: "0"
       ForwardedHeaders__KnownNetworks__0: ${TRUSTED_PROXY_NETWORK}
+      CLASSROOM_POSTS_ENABLED: ${CLASSROOM_POSTS_ENABLED:-false}
     deploy:
       resources:
         limits: { cpus: "0.5", memory: 320M }
@@ -159,6 +161,8 @@ services:
     image: ${LMS_IMAGE_REGISTRY:-ghcr.io/bnguien/toeic-space-lms-be}-notification-api:${LMS_IMAGE_TAG:-main}
     restart: unless-stopped
     logging: *logging
+    environment:
+      CLASSROOM_POSTS_ENABLED: ${CLASSROOM_POSTS_ENABLED:-false}
 
   api-gateway:
     image: ${LMS_IMAGE_REGISTRY:-ghcr.io/bnguien/toeic-space-lms-be}-api-gateway:${LMS_IMAGE_TAG:-main}
@@ -166,6 +170,7 @@ services:
     logging: *logging
     environment:
       Logging__LogLevel__Yarp.ReverseProxy: Warning
+      CLASSROOM_POSTS_ENABLED: ${CLASSROOM_POSTS_ENABLED:-false}
     # Host nginx proxies to this; never publish it on 0.0.0.0.
     ports: !override
       - "127.0.0.1:${API_GATEWAY_PORT:-15050}:8080"

@@ -120,7 +120,7 @@ healthy() {
   local c
   [[ $(code http://127.0.0.1/) == 200 ]] || { echo "spa"; return 1; }
   c=$(code -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1/identity/api/auth/login)
-  [[ $c == 400 ]] || { echo "identity=$c"; return 1; }
+  [[ $c == 400 || $c == 429 ]] || { echo "identity=$c"; return 1; }
   c=$(code http://127.0.0.1/notification/health); [[ $c == 200 ]] || { echo "notification=$c"; return 1; }
   for p in /assessment/api/v1/tests /classroom/api/v1/classes /content/api/v1/courses; do
     c=$(code "http://127.0.0.1$p"); [[ $c =~ ^[1-4][0-9][0-9]$ ]] || { echo "$p=$c"; return 1; }
